@@ -1,0 +1,237 @@
+合格 | 0-準備 | 品質責任者が、店舗A1の方針を登録できる | OK
+合格 | 0-準備 | 運用担当者は、店舗の方針を登録できない | permission denied: capability manage_store_info is required
+合格 | 1-分離 | A1が、店舗A1に口コミを登録（R1：通常の内容） | OK
+合格 | 1-分離 | 顧客Bの担当者は、顧客Aの店舗に口コミを登録できない | store not found
+合格 | 1-分離 | 顧客Bの担当者：顧客Aの口コミは、見えない（0件） | 件数=0（期待=0）
+合格 | 1-分離 | 顧客Aの担当者：自顧客の口コミが見える（1件） | 件数=1（期待=1）
+合格 | 1-分離 | 顧客Bの担当者は、顧客Aの口コミを分析できない | review not found
+合格 | 1-分離 | 利用者ロールは、表に直接書き込めない（口コミ） | permission denied for table reviews
+合格 | 1-分離 | 利用者ロールは、判定を直接更新できない | permission denied for table review_judgments
+合格 | 1-分離 | anon：口コミを読めない | permission denied for table reviews
+合格 | 2-保留 | 登録直後の判定は、未分類（保留） | 値=unclassified（期待=unclassified）
+合格 | 2-保留 | 未分類では、生成の入力（文脈）を取得できない | generation is blocked: the review is not classified as normal_reply
+合格 | 2-保留 | 未分類では、生成の記録（RPC）を拒否 | generation is blocked: the review is not classified as normal_reply (hold or unclassified)
+合格 | 2-保留 | 分析の前は、「通常」を確定できない（品質責任者でも） | run the analysis of the latest revision first
+合格 | 2-保留 | 運用担当者が、分析を記録（規則の判定はDBが算出） | OK
+合格 | 2-保留 | 分析後、規則に該当せず、店舗の基礎情報があれば、判定は、自動で「通常」（規則による確定） | 値=normal_reply（期待=normal_reply）
+合格 | 2-保留 | 自動で「通常」にした記録が、規則（rule）による確定として残る | 値=rule/auto_clear_by_rules（期待=rule/auto_clear_by_rules）
+合格 | 2-保留 | 運用担当者は、「通常」を確定できない | permission denied: capability confirm_normal_review is required
+合格 | 2-保留 | 統括管理者は、「通常」を確定できない | permission denied: capability confirm_normal_review is required
+合格 | 2-保留 | 品質責任者が、「通常」を確定 | OK
+合格 | 2-保留 | 確定後の判定は、通常 | 値=normal_reply（期待=normal_reply）
+合格 | 2-保留 | 判定の履歴が、追記専用の記録に残る（3件：未分類・通常…） | 値=true（期待=true）
+合格 | 2-保留 | R2（重大案件の内容）を登録 | OK
+合格 | 2-保留 | 分析の申告が「通常」でも、規則の判定で品質責任者確認（保留）になる | 値=quality_review（期待=quality_review）
+合格 | 2-保留 | 規則の判定コードに、安全・事故・衛生と金銭・契約が含まれる | 値=true（期待=true）
+合格 | 2-保留 | 規則：「お腹を壊しました。衛生面が心配」は、重大案件（安全・衛生）として、保留の対象 | true
+合格 | 2-保留 | 規則：「書いてあったのに、22時で閉まっていた」は、事実確認の対象 | true
+合格 | 2-保留 | 規則：「お腹いっぱい」「衛生面もしっかり」「23時まで営業していて助かった」は、保留にならない（過剰な保留の防止） | true
+合格 | 2-保留 | 保留中は、生成の入力を取得できない | generation is blocked: the review is not classified as normal_reply
+合格 | 2-保留 | 保留中は、生成の記録を拒否 | generation is blocked: the review is not classified as normal_reply (hold or unclassified)
+合格 | 2-保留 | 保留中は、「通常」の確定も拒否（解除の手続きを使う） | only an unclassified review can be confirmed as normal (current: quality_review)
+合格 | 2-保留 | 運用担当者は、保留を解除できない | permission denied: capability release_hold is required
+合格 | 2-保留 | 統括管理者は、保留を解除できない | permission denied: capability release_hold is required
+合格 | 2-保留 | 品質責任者でも、理由なしでは解除できない | a reason is required (do not include personal information)
+合格 | 2-保留 | 品質責任者が、理由つきで解除できる | OK
+合格 | 2-保留 | R3（営業時間への言及：事実確認が必要）を登録・分析 | OK
+合格 | 2-保留 | 事実確認が必要な語を含むと、品質責任者確認（保留） | 値=quality_review（期待=quality_review）
+合格 | 2-保留 | 事実確認が必要な保留は、事実確認の結果なしでは解除できない | a fact-check result is required to release this hold
+合格 | 2-保留 | 事実確認の結果つきで解除できる | OK
+合格 | 2-保留 | R4（方針が未登録の店舗A2）を登録・分析 | OK
+合格 | 2-保留 | 店舗の方針が未登録だと、基礎情報不足（保留） | 値=insufficient_base_info（期待=insufficient_base_info）
+合格 | 2-保留 | 基礎情報不足では、生成できない | generation is blocked: the review is not classified as normal_reply
+合格 | 2-保留 | 店舗情報を補うと、未分類（人の確認待ち）に戻る | OK
+合格 | 2-保留 | 基礎情報が補われた後の判定は、分析済みで規則に該当しなければ、自動で「通常」 | 値=normal_reply（期待=normal_reply）
+合格 | 2-保留 | R1に新しい版を登録（口コミの更新） | OK
+合格 | 2-保留 | 口コミの更新で、「通常」は、未分類に戻る（再確認が必要） | 値=unclassified（期待=unclassified）
+合格 | 2-保留 | R5（重大案件）を作り、保留のまま新しい版を登録しても、保留は消えない | OK
+合格 | 2-保留 | 品質責任者確認（保留）は、版が変わっても継続する | 値=quality_review（期待=quality_review）
+合格 | 3-流れ | R1の最新版を分析し、品質責任者が通常を確定 | OK
+合格 | 3-流れ | （品質責任者）通常の確定 | OK
+合格 | 3-流れ | 通常の口コミは、生成の入力を取得できる | OK
+合格 | 3-流れ | 生成の記録（学習あり：参照なし）と、対照（学習なし） | OK
+合格 | 3-流れ | 品質検査の記録：推奨1件を記録できる | OK
+合格 | 3-流れ | 品質検査の記録：検査の版を変えても、同じセットに推奨を2件にできない（H-A） | duplicate key value violates unique constraint "uq_candidate_checks_one_recommended"
+合格 | 3-流れ | 品質検査の記録：事実性・安全性が不合格の案は推奨できない | a candidate that failed the fact/safety gate cannot be recommended
+合格 | 3-流れ | 品質検査の記録：直接のINSERTは拒否（行の制約・RLS） | permission denied for table candidate_checks
+合格 | 3-流れ | 学習なし（baseline）の候補は、選択できない（評価用） | this set is not selectable (baseline sets are for evaluation only)
+合格 | 3-流れ | A1が候補1を選択（下書きと最初の版） | OK
+合格 | 3-流れ | 修正なしで提出できる（機械検査に合格） | OK
+合格 | 3-流れ | 提出後の状態は、承認待ち | 値=awaiting_approval（期待=awaiting_approval）
+合格 | 3-流れ | 運用担当者は、承認できない | permission denied: capability approve_reply is required
+合格 | 3-流れ | 統括管理者は、承認できない（差し戻しのみ） | permission denied: capability approve_reply is required
+合格 | 3-流れ | 版と指紋が一致しない承認は、拒否される | fingerprint mismatch: the displayed version differs from the stored version
+合格 | 3-流れ | 品質責任者が、承認（★5つ。事例の候補が作られる） | OK
+合格 | 3-流れ | 採否の記録：無修正で採用 | 値=adopted_as_is（期待=adopted_as_is）
+合格 | 3-流れ | 承認済みの版を、投稿の記録以外の経路で変更できない（承認の更新） | permission denied for table approvals
+合格 | 3-流れ | 運用担当者が、承認済みの文を取得して、投稿結果を記録（一致） | OK
+合格 | 3-流れ | 一致すると、投稿済み | 値=posted（期待=posted）
+合格 | 3-流れ | 記録者本人は、照合できない（別担当者が必要） | the verifier must be a different person from the recorder
+合格 | 3-流れ | 別の担当者が、承認文と同じ文章を入力すると、DBが「一致を確認」と判定する | 値=confirmed_ok（期待=confirmed_ok）
+合格 | 3-流れ | R6を登録・分析・通常確定・生成 | OK
+合格 | 3-流れ | QL1が、候補を選択して編集（品質責任者が作成に関与） | OK
+合格 | 3-流れ | 修正した返信は、修正の記録（分類・重さ・理由）なしでは提出できない | an edit classification (categories, severity, reason) is required for an edited reply
+合格 | 3-流れ | 重さに既定値はない（未指定は拒否） | an edit classification (categories, severity, reason) is required for an edited reply
+合格 | 3-流れ | 根拠のない差分の語句（改ざん）は、拒否される | removed phrase is not in the base text (or it still remains in the final text)
+合格 | 3-流れ | 修正の記録つきで提出 | OK
+合格 | 3-流れ | 品質責任者は、自分が編集・提出した返信も、承認できる（自己承認を許す。2026-12-14 経営判断） | OK
+合格 | 3-流れ | 承認済みの返信は、別の品質責任者でも、重ねて承認できない（承認待ちでない） | draft is not awaiting approval (status=approved)
+合格 | 3-流れ | 採否の記録：修正して採用 | 値=adopted_edited（期待=adopted_edited）
+合格 | 3-流れ | 修正の記録に、機械の下限の重さと過小申告の有無が残る | 値=true（期待=true）
+合格 | 3-流れ | 不一致の投稿記録は要確認。照合は、別の人が必要（記録者本人） | the verifier must be a different person from the recorder
+合格 | 3-流れ | 不一致を記録すると、要確認になる | OK
+合格 | 3-流れ | 不一致の状態は、要確認 | 値=needs_check（期待=needs_check）
+合格 | 3-流れ | 是正後の文章が、承認文と一致しなければ、是正を記録できない（備考だけでは「投稿済み」にならない） | the corrected text does not match the approved text
+合格 | 3-流れ | 是正後の実際の文章が、承認文と一致していれば、新しい投稿の試行として記録される | OK
+合格 | 3-流れ | 是正後の試行に、別の担当者の照合が、改めて必要（未照合） | 値=0（期待=0）
+合格 | 3-流れ | 別の担当者が、違う文章を入力すると、DBが「不一致」と判定する（照合者の申告ではない） | 値=confirmed_mismatch（期待=confirmed_mismatch）
+合格 | 3-流れ | R7：通常にして、補償の語を含む返信を提出 | OK
+合格 | 3-流れ | （品質責任者）R7を通常に確定し、生成・選択・編集 | OK
+合格 | 3-流れ | A1が、補償を約束する返信に編集して提出 | OK
+合格 | 3-流れ | 補償・約束・店舗の禁止語を含む返信は、機械検査で要修正（承認待ちにならない） | 値=needs_fix（期待=needs_fix）
+合格 | 3-流れ | 検査に合格していない版は、承認できない | draft is not awaiting approval (status=needs_fix)
+合格 | 3-流れ | R8：承認待ちまで進める | OK
+合格 | 3-流れ | （品質責任者）R8を通常に確定 | OK
+合格 | 3-流れ | R8：生成→選択→提出 | OK
+合格 | 3-流れ | 品質責任者が、保留に引き上げる（承認待ちの返信案は、失効する） | OK
+合格 | 3-流れ | 保留の引き上げで、承認待ちは、作成中に戻る | 値=drafting（期待=drafting）
+合格 | 3-流れ | 保留中でも、既存の返信版の編集は続けられる | OK
+合格 | 3-流れ | 保留中は、提出できない | submission is blocked: the review is on hold or unclassified
+合格 | 3-流れ | 保留中は、新しい候補を生成できない | generation is blocked: the review is not classified as normal_reply (hold or unclassified)
+合格 | 3-流れ | 保留中は、候補の再選択もできない（新しい版を作らない） | selection is blocked: the review is on hold or unclassified
+合格 | 3-流れ | 二重の防御：保留中に、返信案を承認待ちへ直接更新しても、トリガーが拒否する（RPCを経由しない） | transition to awaiting_approval is blocked: the review is on hold or unclassified
+合格 | 3-流れ | 二重の防御：保留中に、承認を直接INSERTしても、トリガーが拒否する | approver must be the acting user
+合格 | 3-流れ | 二重の防御：保留中に、生成の記録を直接INSERTしても、トリガーが拒否する | generation is blocked: the review is not classified as normal_reply (hold or unclassified)
+合格 | 3-流れ | 二重の防御：未承認の返信を、投稿済みとして直接INSERTしても、トリガーが拒否する | only the approved, current version can be recorded as posted
+合格 | 4-学習 | 修正の記録が、提出ごとに残る（3件以上） | 値=true（期待=true）
+合格 | 4-学習 | 編集履歴の集計で、学習候補が作られる（機械。人の確認前） | OK
+合格 | 4-学習 | 候補は、2件（避ける語句・使う語句） | 値=2（期待=2）
+合格 | 4-学習 | 候補の根拠（修正の記録）と、証明から除外する口コミの記録がある | 値=true（期待=true）
+合格 | 4-学習 | 状態遷移の記録が、追記専用の表に残る（recorded→pending_analysis→candidate） | 値=true（期待=true）
+合格 | 4-学習 | 候補項目のIDを控える | OK
+合格 | 4-学習 | 利用者は、学習項目を直接 active にできない（権限なし） | permission denied for table learning_items
+合格 | 4-学習 | 候補は、確認なしに承認（active）できない（自動昇格の禁止） | learning status transition candidate -> active is not allowed (no automatic promotion to active)
+合格 | 4-学習 | 運用担当者は、学習項目を確認・承認できない | permission denied: capability review_learning is required
+合格 | 4-学習 | 候補（active以外）は、生成の参照に使えない | only active learning items can be referenced (status=candidate)
+合格 | 4-学習 | 根拠となる修正の編集者（QL1が、D6を編集した）は、機械の候補を確認できない（S-04） | the reviewer must not be the proposer or an editor of the evidence
+合格 | 4-学習 | 品質責任者QL2（修正の編集者ではない）が、候補を確認（reviewed） | OK
+合格 | 4-学習 | 品質責任者QL1が、学習項目を手動で提案する（提案者の役割が記録される） | OK
+合格 | 4-学習 | 提案者本人は、自分の提案を確認できない（S-04） | the reviewer must not be the proposer or an editor of the evidence
+合格 | 4-学習 | 別の品質責任者QL2が、確認できる | OK
+合格 | 4-学習 | 品質責任者が提案した項目は、別の品質責任者でも承認できない（統括管理者の確認が必要：D-5） | items proposed by a quality lead must be approved by an admin (D-5)
+合格 | 4-学習 | 提案者本人（品質責任者）は、承認できない | the approver must not be the proposer or an editor of the evidence
+合格 | 4-学習 | 統括管理者は、品質責任者が提案した項目を承認できる（D-5） | OK
+合格 | 4-学習 | 統括管理者は、学習項目を提案できない（能力の付与なし：S-03） | permission denied: capability propose_learning is required
+合格 | 4-学習 | 根拠となる修正の編集者は、確認者になれない（機械の提案でも。集計を起動した人ではなく、編集した人で判定：S-04） | the reviewer must not be the proposer or an editor of the evidence
+合格 | 4-学習 | 【H-1】統括管理者1人で、品質責任者が関わった機械の項目（根拠3件以上）を、確認し、承認できる（確認→承認を1つの操作として確認。取り消される） | OK
+合格 | 4-学習 | 機械が作った項目（LI_USE）を、QL2が確認する | OK
+合格 | 4-学習 | 統括管理者は、品質責任者が確認した項目（機械の提案）を承認できる（品質責任者QL2が確認し、統括管理者が承認する2名の経路。データには品質責任者が2人いる。取り消される） | OK
+合格 | 4-学習 | 【H-1】品質責任者QL1が、手動で学習項目を提案する（LI_QLM。根拠0件） | OK
+合格 | 4-学習 | 【H-1】統括管理者が、品質責任者が提案した項目を確認できる（品質責任者の提案を、統括管理者が確認する経路。データには品質責任者が2人いる） | OK
+合格 | 4-学習 | 【H-1】根拠3件未満の項目は、統括管理者が1人で確認・承認しても、有効にならない（確認者と承認者は別人） | an item based on fewer than 3 edits requires different people for review and approval
+合格 | 4-学習 | 【H-1】品質責任者が提案した項目は、別の品質責任者QL2でも承認できない（統括管理者のみ） | items proposed by a quality lead must be approved by an admin (D-5)
+合格 | 4-学習 | 【H-1】確認後も、承認されるまで active にならない（reviewed のまま） | 値=reviewed（期待=reviewed）
+合格 | 4-学習 | 提案者とは別の品質責任者が、承認（active）できる | OK
+合格 | 4-学習 | 承認後の状態は active | 値=active（期待=active）
+合格 | 4-学習 | 使う語句に、補償・約束の語は登録できない（安全を緩めない） | this learning item would loosen a safety rule and cannot be registered
+合格 | 4-学習 | 使う語句に、店舗の禁止語は登録できない | this learning item would loosen a safety rule and cannot be registered
+合格 | 4-学習 | activeの学習項目を参照して生成できる（参照の記録） | OK
+合格 | 4-学習 | 生成時に、参照した学習項目が記録される | 値=1（期待=1）
+合格 | 4-学習 | 学習なし（baseline）の生成は、学習項目を参照できない | baseline sets cannot reference learning items
+合格 | 4-学習 | R4（店舗A2）を、通常に確定（他店舗の参照の試験の準備） | OK
+合格 | 4-学習 | 他店舗の学習項目は、参照できない（複合外部キー） | only active learning items can be referenced (status=reviewed)
+合格 | 4-学習 | 品質責任者が、activeの項目を廃止（retired）できる | OK
+合格 | 4-学習 | 廃止（retired）した項目は、参照できない | only active learning items can be referenced (status=retired)
+合格 | 4-学習 | 廃止した項目は、再び active にできない | learning status transition retired -> active is not allowed (no automatic promotion to active)
+合格 | 4-学習 | 確認者・承認者の記録は、後から上書きできない（active項目の approved_by） | reviewer / approver records cannot be overwritten
+合格 | 4-学習 | 事例を、品質責任者が適用する（作成者ではない） | OK
+合格 | 4-学習 | 事例の承認者の記録は、後から上書きできない | approver records cannot be overwritten
+合格 | 4-並行 | RCON：登録・分析 | OK
+合格 | 4-並行 | RCON：通常の確定 | OK
+合格 | 4-並行 | RCON：生成→選択→提出（承認待ち） | OK
+合格 | 4b-追加 | 準備：RP（修正した返信案）を作る（運用担当者OPA2が選択・編集） | OK
+合格 | 4b-追加 | 準備：（品質責任者QL2）RPを通常に確定 | OK
+合格 | 4b-追加 | 準備：OPA2が生成・選択・編集 | OK
+合格 | 4b-追加 | 削除したと申告した語句が、最終の文に残っている場合は、拒否される（語句は、実際に削除されたものに限る） | removed phrase is not in the base text (or it still remains in the final text)
+合格 | 4b-追加 | 追加したと申告した語句が、元の案にも既にある場合は、拒否される（語句は、実際に追加されたものに限る） | added phrase is not in the final text (or it already existed in the base text)
+合格 | 4b-追加 | OPA2が、実際に温かい一文を削除する編集をする | OK
+合格 | 4b-追加 | 品質責任者QL1が、重大な事実誤認（EC-2・大幅）として、実際に削除した語句を記録して提出する（提出者＝分類した人） | OK
+合格 | 4b-追加 | 編集履歴の集計：重大な事実誤認の経路（1件）で、避ける語句の候補が作られる | OK
+合格 | 4b-追加 | 修正を分類・提出した人（QL1）は、その項目を確認できない（提出者の除外：T-04） | the reviewer must not be the proposer or an editor of the evidence
+合格 | 4b-追加 | 関与していない品質責任者QL2は、確認できる | OK
+合格 | 4b-追加 | 1件の修正だけを根拠とする項目は、確認者と同じ人が承認しても有効にならない（採用精度を優先） | an item based on fewer than 3 edits requires different people for review and approval
+合格 | 4b-追加 | 提出者（QL1）は、承認もできない | the approver must not be the proposer or an editor of the evidence
+合格 | 4b-追加 | 品質責任者QL1が関わった項目を、別の人が確認・承認する経路：品質責任者QL1が関わった項目（LI_SINGLE）は、QL2が確認し、統括管理者が承認できる（承認は別の2人。取り消される） | OK
+合格 | 4b-追加 | 確認者がいない／承認者がいない間は、active にならない（承認されるまで） | 値=reviewed（期待=reviewed）
+合格 | 4b-追加 | 機械の提案の提案者は、NULL（集計を起動した人ではない） | 値=0（期待=0）
+合格 | 4b-追加 | 整合の制約：機械の提案に、提案者を付けられない（T-08） | new row for relation "learning_items" violates check constraint "chk_learning_proposer"
+合格 | 4b-追加 | 整合の制約：手動の提案には、提案者と役割が必要（T-08） | new row for relation "learning_items" violates check constraint "chk_learning_proposer"
+合格 | 4b-追加 | 運用担当者が学習候補を手動で提案（LI_OP：品質責任者が関わっていない項目） | OK
+合格 | 4b-追加 | 統括管理者は、品質責任者が関わっていない項目を確認（accept）できない（直接RPCも拒否） | permission denied: admins may handle only items that a quality lead proposed or edited
+合格 | 4b-追加 | 統括管理者は、候補（確認前）の項目は承認できない（状態の遷移の規則。統括管理者の範囲の検査ではない） | learning status transition candidate -> active is not allowed (no automatic promotion to active)
+合格 | 4b-追加 | 【H-1】統括管理者は、品質責任者が提案した項目を却下できる（取り消される） | OK
+合格 | 4b-追加 | 【H-1】統括管理者は、品質責任者が関わっていない項目を却下できない（直接RPCも拒否） | permission denied: admins may handle only items that a quality lead proposed or edited
+合格 | 4b-追加 | 【H-1・M-3】確認者（品質責任者QL2）の役割が後から変わり、品質責任者でなくなった場合、統括管理者は、品質責任者が関わっていない項目を承認できない（トリガーの条件に、実際に届く） | admins may approve only items that a quality lead proposed, edited or reviewed
+合格 | 4b-追加 | 他顧客の担当者は、返信案を編集できない。ロックの前に、アクセスが検査される（T-09） | draft not found
+合格 | 4b-追加 | 運用担当者は、承認の操作ができない（直接RPC） | permission denied: capability approve_learning is required
+合格 | 4b-追加 | 準備：RBを登録・分析し、新しい版（第2版）を登録・分析 | OK
+合格 | 4b-追加 | 確認した版（第1版）が、最新（第2版）でなければ、「通常」の確定は拒否される（確認していない版を、通常にしない） | the review was updated after you checked it (or no checked revision was given): check the latest revision
+合格 | 4b-追加 | 確認した版が最新であれば、「通常」を確定できる | OK
+合格 | 4b-追加 | 準備：RC（重大案件）を保留にして、確認した版を控える | OK
+合格 | 4b-追加 | 準備：RCに新しい版を登録（保留のまま） | OK
+合格 | 4b-追加 | 保留の解除も、確認した版が最新でなければ、拒否される | the review was updated after you checked it (or no checked revision was given): check the latest revision
+合格 | 4b-追加 | 拒否された後も、保留のまま | 値=quality_review（期待=quality_review）
+合格 | 5-測定 | 盲検比較を作る（学習あり・なしの2セットがある口コミ） | OK
+合格 | 5-測定 | 評価前は、新旧の割り当てが伏せられる | 値=null（期待=null）
+合格 | 5-測定 | 運用担当者は、盲検の評価ができない（能力がない） | permission denied: capability view_quality_metrics is required
+合格 | 5-測定 | R6の対照（学習なし）を生成し、盲検比較を作る（R6の返信は、QL1が編集した） | OK
+合格 | 5-測定 | （品質責任者2）R6の盲検比較を作る | OK
+合格 | 5-測定 | その口コミの返信を作成・編集した品質責任者本人は、盲検の評価ができない | the rater must not be the author of the reply for this review
+合格 | 5-測定 | 盲検のA/B割り当て（a_is_learning）は、利用者ロールから読めない | permission denied for table blind_comparisons
+合格 | 5-測定 | 別の品質責任者が、盲検で評価できる | OK
+合格 | 5-測定 | 品質測定が算出される（初回採用率など）。件数も併記 | 値=true（期待=true）
+合格 | 5-測定 | 評価が10件未満のときは、「判定不能」と表示する（改善とは言わない） | 値=true（期待=true）
+合格 | 5-測定 | 学習に使った口コミの比較は、証明から除外される（除外件数の記録） | 値=true（期待=true）
+合格 | 5-測定 | 測定結果に、「学習の効果は未検証」の注意が含まれる | 値=true（期待=true）
+合格 | 5-測定 | 運用担当者は、品質測定を閲覧できない | permission denied: capability view_quality_metrics is required
+合格 | 6-構造 | ゲート閉鎖中は、口コミが見えず、RPCも拒否される | 件数=0 / store not found
+合格 | 6-構造 | ゲートを開けると、再び見える | 件数=15（期待=15）
+合格 | 6-構造 | 本文を持つ列は、保管庫（content_blobs.body）だけ（口コミ・返信・投稿の本文は、他の表に写さない） | true
+合格 | 6-構造 | 新しい表は、すべてRLSが有効（M1の表） | true
+合格 | 6-構造 | 利用者ロール（authenticated）に、表の書き込み権限がない | true
+合格 | 6-構造 | 内部関数（_m1_*）は、利用者ロールに実行権限がない | true
+合格 | 6-構造 | AI用の承認・適用・保留の解除の経路がない（承認系RPCは、能力＝品質責任者／管理者のみ） | true
+合格 | 6-構造 | 統括管理者は、承認（approve_reply）・通常の確定・保留の解除の能力を持たない | true
+合格 | 6-構造 | 学習項目の状態は、7状態 | true
+合格 | 6-構造 | 監査の連鎖が、整合している（M1の操作を含む） | 値=true（期待=true）
+合格 | 7-投稿後差分 | 編集中（投稿前）の返信には、投稿後の差分を記録できない | the post diff can be recorded only for a posted reply
+合格 | 7-投稿後差分 | 承認文から変わっていない投稿内容は、差分として記録できない | no change from the approved text
+合格 | 7-投稿後差分 | 差分の語句が、投稿内容と食い違う場合は、拒否される（DBが検査） | added phrase is not in the posted text (or it already existed in the approved text)
+合格 | 7-投稿後差分 | 投稿済みの返信に、Googleで足した一文を、差分として記録できる（1件目） | OK
+合格 | 7-投稿後差分 | 同じく、2件目 | OK
+合格 | 7-投稿後差分 | 同じく、3件目 | OK
+合格 | 7-投稿後差分 | 同じ返信に、重ねて記録できない（1返信に1件） | duplicate key value violates unique constraint "post_diffs_draft_id_key"
+合格 | 7-投稿後差分 | 記録は、追記専用の表に、3件残る（投稿の記録＝承認との一致は、変わらない） | 値=3（期待=3）
+合格 | 7-投稿後差分 | 利用者ロールは、投稿後の差分の記録を、書き換えられない（追記専用） | permission denied for table post_diffs
+合格 | 7-学習 | 機械の集計：AI案との差分と、投稿後の差分の、両方から、候補が作られる | OK
+合格 | 7-学習 | 投稿後の差分（3返信）から、「使う語句」の候補ができ、根拠は、投稿後の差分 | 値=3（期待=3）
+合格 | 7-学習 | 文量：「文章量の調整」で短くした修正が3件あると、「文量：短め」の候補ができる | 値=1（期待=1）
+合格 | 7-学習 | 投稿後の差分を記録した人・返信を作成・選択・提出した人は、その項目の確認者・承認者になれない（T-04と同じ） | true
+合格 | 7-学習 | 承認しただけの品質責任者は、関与者ではない（確認できる） | true
+合格 | 7-学習 | 品質責任者（承認しただけ）が、投稿後の差分に基づく候補を、確認済みにできる | OK
+合格 | 8-差し戻し | 差し戻しには、分類が、1つ以上必要（3引数版） | at least one reject category is required
+合格 | 8-差し戻し | 差し戻しの分類は、決められた区分（EC-1〜EC-9）だけ | new row for relation "reject_records" violates check constraint "reject_records_categories_check"
+合格 | 8-差し戻し | 運用担当者は、差し戻せない（権限） | permission denied: capability reject_reply is required
+合格 | 8-差し戻し | 品質責任者は、理由と分類つきで、差し戻せる | OK
+合格 | 8-差し戻し | 差し戻しの理由・分類が、追記専用の表に残り、返信は、要修正になる | 値=1（期待=1）
+合格 | 8-差し戻し | 差し戻しの記録は、書き換えられない（追記専用） | permission denied for table reject_records
+合格 | 8-学習 | 機械の集計（差し戻し後の修正を含む） | OK
+合格 | 8-学習 | 差し戻された返信の修正を含む語句は、2返信でも、候補になる（通常は3返信） | 値=1（期待=1）
+合格 | 8-学習 | 差し戻しのない語句は、2返信では、候補にならない（従来どおり3返信が必要） | 値=0（期待=0）
+合格 | 9-キーワード | 品質責任者は、分類ごとにキーワードを登録できる（重複・空は除かれる） | OK
+合格 | 9-キーワード | 登録内容は、重複・空・前後の空白が除かれ、分類ごとに保存される | 値=["渋谷", "恵比寿"]["パスタ"]（期待=["渋谷", "恵比寿"]["パスタ"]）
+合格 | 9-キーワード | 決められた分類以外は、登録できない | unknown keyword category: その他
+合格 | 9-キーワード | 運用担当者は、キーワードを登録できない（権限） | permission denied: capability manage_store_info is required
+合格 | 9-キーワード | キーワードは、分類ごとに10個まで | too many keywords (max 10 per category)
+合格 | 9-キーワード | キーワードは、30字まで | a keyword is too long (max 30 characters)
+合格 | 9-キーワード | 他の顧客の担当者は、登録できない（顧客の分離） | store not found

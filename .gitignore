@@ -1,0 +1,3 @@
+node_modules/
+results/*/*.tmp
+m1/results/web_backup_before_min/

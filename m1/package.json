@@ -1,0 +1,18 @@
+{
+  "name": "meo-m1-prototype",
+  "private": true,
+  "version": "0.1.0",
+  "description": "口コミ返信アプリ M1（架空データのみ・ローカル専用）",
+  "type": "module",
+  "scripts": {
+    "start": "node server/server.mjs",
+    "seed": "node scripts/seed.mjs",
+    "e2e": "node tests/e2e.mjs"
+  },
+  "dependencies": {
+    "pg": "^8.13.0"
+  },
+  "devDependencies": {
+    "jsdom": "^31.3.0"
+  }
+}

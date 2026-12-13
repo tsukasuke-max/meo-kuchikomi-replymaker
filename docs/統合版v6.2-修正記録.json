@@ -1,0 +1,768 @@
+{
+ "input": "統合版v6.1-DDL案.sql",
+ "inputSha256": "7eaf4e787d8f6686f82cd9a064ded0a4f2b3a10bf490c08af18ae6afd48df64f",
+ "output": "統合版v6.2-DDL案.sql",
+ "outputSha256": "e8a42a829b3f9b758c22427521a19c07c3345dde196ab3ba2a4535b86d549971",
+ "records": [
+  {
+   "id": "G1a",
+   "kind": "関数の置き換え",
+   "target": "policy",
+   "what": "policy()：利用者（authenticated）が直接呼ぶと、RLS（品質責任者・管理者のみ）を迂回して、全設定値を読めた。SLA以外は閲覧権限を要求"
+  },
+  {
+   "id": "G1b",
+   "kind": "関数の置き換え",
+   "target": "reply_participants",
+   "what": "reply_participants()：利用者が、他の顧客の返信の関与者（スタッフID・役割）を取得できた。利用者には、自分の顧客の返信のみ"
+  },
+  {
+   "id": "G1c",
+   "kind": "関数の置き換え",
+   "target": "current_case_class",
+   "what": "current_case_class()：利用者が、他の顧客の返信の案件区分（重大案件か）を取得できた"
+  },
+  {
+   "id": "G1d",
+   "kind": "関数の置き換え",
+   "target": "is_available",
+   "what": "is_available()：利用者が、他の顧客のスタッフの不在状況を取得できた"
+  },
+  {
+   "id": "G2a",
+   "kind": "関数の置き換え",
+   "target": "check_approval",
+   "what": "承認・差し戻し：他の顧客の品質責任者が、承認・差し戻しできた（顧客の確認がなかった）"
+  },
+  {
+   "id": "G2b",
+   "kind": "関数への確認の追加",
+   "target": "guard_classification",
+   "what": "案件区分：他の顧客の口コミの区分を変更できた"
+  },
+  {
+   "id": "G2c",
+   "kind": "関数への確認の追加",
+   "target": "check_quality_review_event",
+   "what": "品質責任者確認：他の顧客の案件を処理できた"
+  },
+  {
+   "id": "G2d",
+   "kind": "関数への確認の追加",
+   "target": "check_management_event",
+   "what": "管理者への連絡：他の顧客の記録を追加できた"
+  },
+  {
+   "id": "G2e",
+   "kind": "関数への確認の追加",
+   "target": "check_post_diff_review",
+   "what": "投稿文の相違の判断：他の顧客の判断を追加できた"
+  },
+  {
+   "id": "G2f",
+   "kind": "関数への確認の追加",
+   "target": "check_judgment",
+   "what": "判定：他の顧客の判定を追加できた"
+  },
+  {
+   "id": "G2g",
+   "kind": "関数への確認の追加",
+   "target": "check_body_confirmation",
+   "what": "本文なしの確認：他の顧客の確認を追加できた"
+  },
+  {
+   "id": "G2h",
+   "kind": "関数への確認の追加",
+   "target": "check_availability",
+   "what": "不在の登録：他の顧客のスタッフの不在を登録できた"
+  },
+  {
+   "id": "G3a",
+   "kind": "関数の部分修正",
+   "target": "guard_rule_version",
+   "what": "ルール草案の編集：ロール固定→ rule_draft（品質責任者・管理者）",
+   "count": 1
+  },
+  {
+   "id": "G3b",
+   "kind": "関数の部分修正",
+   "target": "check_decision",
+   "what": "改善候補の判断：ロール固定→ candidate_decide（管理者）",
+   "count": 1
+  },
+  {
+   "id": "G3c",
+   "kind": "関数の部分修正",
+   "target": "apply_rule_version",
+   "what": "ルールの適用：ロール固定→ rule_apply（管理者）",
+   "count": 1
+  },
+  {
+   "id": "G3d",
+   "kind": "関数の部分修正",
+   "target": "rollback_rule",
+   "what": "ロールバック：ロール固定→ rule_apply（管理者）",
+   "count": 1
+  },
+  {
+   "id": "G3e",
+   "kind": "関数の部分修正",
+   "target": "check_incident_close",
+   "what": "事案の終了：ロール固定→ incident_close（管理者）",
+   "count": 1
+  },
+  {
+   "id": "G3f",
+   "kind": "関数の部分修正",
+   "target": "check_label_confirmation",
+   "what": "評価データのラベルの確認：ロール固定（品質責任者）→ dataset_nominate かつ quality_review_handle（品質責任者のみが両方を保有）",
+   "count": 1
+  },
+  {
+   "id": "G3g",
+   "kind": "関数の部分修正",
+   "target": "execute_erasure",
+   "what": "削除の実行：ロール固定→ erasure_execute（管理者）",
+   "count": 1
+  },
+  {
+   "id": "G3h",
+   "kind": "関数の部分修正",
+   "target": "create_post_attempt",
+   "what": "投稿の開始：ロールの存在確認→ record_post（全ロール）",
+   "count": 1
+  },
+  {
+   "id": "G3i",
+   "kind": "関数の部分修正",
+   "target": "check_selection_event",
+   "what": "候補の選択：ロールの存在確認を除去（has_cap の確認で足りる）",
+   "count": 1
+  },
+  {
+   "id": "G3j",
+   "kind": "関数の部分修正",
+   "target": "check_body_confirmation",
+   "what": "本文なしの確認：ロールの存在確認を除去（has_cap の確認で足りる）",
+   "count": 1
+  },
+  {
+   "id": "G4a",
+   "kind": "関数の置き換え",
+   "target": "after_approval",
+   "what": "after_approval：承認・差し戻しの後の状態遷移を、システム処理として記録"
+  },
+  {
+   "id": "G4b",
+   "kind": "関数の置き換え",
+   "target": "after_judgment",
+   "what": "after_judgment：品質責任者確認の案件の作成と状態遷移を、システム処理として記録"
+  },
+  {
+   "id": "G4c",
+   "kind": "関数の置き換え",
+   "target": "on_inspection_undetermined",
+   "what": "on_inspection_undetermined：検査の判定不能による案件の作成と状態遷移を、システム処理として記録"
+  },
+  {
+   "id": "G4d",
+   "kind": "関数の置き換え",
+   "target": "on_review_revision",
+   "what": "on_review_revision：口コミの変更による状態遷移・確認タスクの作成を、システム処理として記録（F7の設定は維持）"
+  },
+  {
+   "id": "G4e",
+   "kind": "関数の置き換え",
+   "target": "on_attempt_event",
+   "what": "on_attempt_event：投稿成功による「投稿済み」への遷移を、状態イベント経由・システム処理の記録つきに（不具合Cの状態更新部分）"
+  },
+  {
+   "id": "G4f",
+   "kind": "関数の置き換え",
+   "target": "check_fact_check_event",
+   "what": "check_fact_check_event：確認不能による案件の作成を、システム処理として記録。他の顧客の事実確認の記録を拒否（G2i）"
+  },
+  {
+   "id": "G4g",
+   "kind": "関数の置き換え",
+   "target": "open_case_for_sensitive",
+   "what": "open_case_for_sensitive：重大案件・判断困難の案件の作成を、システム処理として記録"
+  },
+  {
+   "id": "G4h",
+   "kind": "関数の置き換え",
+   "target": "open_incident",
+   "what": "open_incident：システムによる起票で、主管理者を実行者として記録していた（不具合I）。実行者なし・システム処理の記録つきに。主管理者がいない場合に起票が失敗する問題も解消（on_attempt_event の相違の起票で使用）"
+  },
+  {
+   "id": "G5a",
+   "kind": "ビューの部分修正",
+   "target": "v_lead_coverage",
+   "what": "v_lead_coverage：人数を、スタッフのIDで数える（表示用。承認の停止の判定は、別の関数〔coverage_blocks〕が person_ref で行い、変更なし）",
+   "count": 2
+  },
+  {
+   "id": "G5b",
+   "kind": "ビューの部分修正",
+   "target": "v_approval_queue",
+   "what": "v_approval_queue：承認できる品質責任者の数を、スタッフのIDで数える（表示用）",
+   "count": 1
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "staff.p_staff",
+   "what": "本人・同じ顧客の同僚・管理者（連絡先）のみ。管理者（staff_manage）は全員",
+   "new": "id = auth.uid() or has_cap('staff_manage') or role = 'admin' or exists (select 1 from staff_assignments a where a.staff_id = staff.id and app_can_access(a.client_id))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "staff_assignments.p_assign",
+   "what": "本人の割当と、自分が担当する顧客の割当のみ（管理者は全件）",
+   "new": "staff_id = auth.uid() or app_can_access(client_id)"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "staff_availability.p_avail",
+   "what": "本人・同じ顧客の同僚（引き継ぎの担当）・管理者のみ",
+   "new": "staff_id = auth.uid() or has_cap('staff_manage') or (has_cap('handover_manage') and exists (select 1 from staff_assignments a where a.staff_id = staff_availability.staff_id and app_can_access(a.client_id)))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "staff_availability_ends.p_avail_end",
+   "what": "不在の記録が見える範囲に限定",
+   "new": "ended_by = auth.uid() or has_cap('staff_manage') or (has_cap('handover_manage') and exists (select 1 from staff_availability v where v.id = availability_id))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "handover_requests.p_hand",
+   "what": "顧客で絞る",
+   "new": "(has_cap('handover_manage') or has_cap('staff_manage')) and (client_id is null or app_can_access(client_id))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "queue_claims.p_claims",
+   "what": "着手の記録：対象の返信・案件の顧客で絞る",
+   "new": "(has_cap('quality_review_handle') or has_cap('admin_request')) and ((ref_type = 'approval' and exists (select 1 from reply_drafts d where d.id = ref_id and app_can_access(d.client_id, d.store_id))) or (ref_type = 'quality_review' and exists (select 1 from quality_review_cases c where c.id = ref_id and app_can_access(c.client_id))))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "queue_claim_releases.p_claimr",
+   "what": "着手の記録が見える範囲に限定",
+   "new": "(has_cap('quality_review_handle') or has_cap('admin_request')) and exists (select 1 from queue_claims c where c.id = claim_id)"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "admin_request_events.p_are",
+   "what": "ロール固定→能力",
+   "new": "has_cap('admin_request')"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "admin_requests.p_ar",
+   "what": "ロール固定→能力",
+   "new": "has_cap('admin_request')"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "ai_call_results.p_aicr",
+   "what": "ロール固定→能力。AI呼び出しの顧客で絞る",
+   "new": "has_cap('candidate_view') and exists (select 1 from ai_calls a where a.id = call_id and app_can_access(a.client_id))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "ai_models.p_aim",
+   "what": "ロール固定→能力（全社の設定）",
+   "new": "has_cap('candidate_view')"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "ai_service_reviews.p_air",
+   "what": "同上",
+   "new": "has_cap('candidate_view')"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "ai_services.p_ai",
+   "what": "同上",
+   "new": "has_cap('candidate_view')"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "anonymization_reviews.p_anon",
+   "what": "元の顧客で絞る",
+   "new": "(has_cap('dataset_nominate') or has_cap('admin_request')) and app_can_access(source_client_id)"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "anonymized_texts.p_anon_txt",
+   "what": "元の顧客で絞る",
+   "new": "(has_cap('dataset_nominate') or has_cap('admin_request')) and exists (select 1 from anonymization_reviews r where r.id = anonymization_review_id and app_can_access(r.source_client_id))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "audit_log.p_audit",
+   "what": "ロール固定→能力",
+   "new": "has_cap('admin_request')"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "row_history.p_hist",
+   "what": "ロール固定→能力",
+   "new": "has_cap('admin_request')"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "business_holidays.p_bhd",
+   "what": "顧客ごとのカレンダーは、その顧客のみ",
+   "new": "client_id is null or app_can_access(client_id)"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "business_hours.p_bh",
+   "what": "同上",
+   "new": "client_id is null or app_can_access(client_id)"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "candidate_decisions.p_decide",
+   "what": "ロール固定→能力。候補の顧客で絞る",
+   "new": "has_cap('candidate_view') and exists (select 1 from improvement_candidates c where c.id = candidate_id and (c.client_id is null or app_can_access(c.client_id)))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "candidate_opinions.p_opin",
+   "what": "同上",
+   "new": "has_cap('candidate_view') and exists (select 1 from improvement_candidates c where c.id = candidate_id and (c.client_id is null or app_can_access(c.client_id)))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "client_ai_consents.p_cons",
+   "what": "顧客で絞る",
+   "new": "has_cap('ai_service_manage') and app_can_access(client_id)"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "client_ai_restrictions.p_ai_restr",
+   "what": "顧客で絞る",
+   "new": "(has_cap('ai_service_manage') or has_cap('candidate_view')) and app_can_access(client_id)"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "client_restriction_events.p_cre",
+   "what": "顧客で絞る",
+   "new": "(has_cap('quality_review_handle') or has_cap('admin_request')) and app_can_access(client_id)"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "corrective_action_events.p_cae",
+   "what": "ロール固定→能力。事案の顧客で絞る",
+   "new": "has_cap('incident_manage') and exists (select 1 from corrective_actions a join incidents i on i.id = a.incident_id where a.id = action_id and app_can_access(i.client_id))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "corrective_actions.p_ca",
+   "what": "同上",
+   "new": "has_cap('incident_manage') and exists (select 1 from incidents i where i.id = incident_id and app_can_access(i.client_id))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "cross_store_authorizations.p_csa",
+   "what": "ロール固定→能力",
+   "new": "has_cap('admin_request')"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "dataset_activations.p_dsact",
+   "what": "ロール固定→能力。顧客で絞る",
+   "new": "has_cap('candidate_view') and (client_id is null or app_can_access(client_id))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "dataset_case_labels.p_dcl",
+   "what": "評価データの顧客で絞る",
+   "new": "(has_cap('dataset_nominate') or has_cap('admin_request')) and exists (select 1 from dataset_cases c where c.id = case_id and (c.client_id is null or app_can_access(c.client_id)))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "dataset_case_withdrawals.p_dcw",
+   "what": "同上",
+   "new": "(has_cap('dataset_nominate') or has_cap('admin_request')) and exists (select 1 from dataset_cases c where c.id = case_id and (c.client_id is null or app_can_access(c.client_id)))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "dataset_integrity_events.p_die",
+   "what": "同上",
+   "new": "(has_cap('dataset_nominate') or has_cap('admin_request')) and exists (select 1 from dataset_versions v where v.id = dataset_version_id and (v.client_id is null or app_can_access(v.client_id)))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "dataset_label_confirmations.p_dlc",
+   "what": "同上",
+   "new": "(has_cap('dataset_nominate') or has_cap('admin_request')) and exists (select 1 from dataset_case_labels l join dataset_cases c on c.id = l.case_id where l.id = label_id and (c.client_id is null or app_can_access(c.client_id)))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "edit_issue_links.p_eil",
+   "what": "ロール固定→能力。修正の顧客で絞る",
+   "new": "has_cap('candidate_view') and exists (select 1 from edit_records e where e.id = edit_record_id and app_can_access(e.client_id))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "erasure_external_tasks.p_ert",
+   "what": "ロール固定→能力",
+   "new": "has_cap('admin_request')"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "erasure_ledger.p_erl",
+   "what": "同上",
+   "new": "has_cap('admin_request')"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "erasure_request_events.p_ere",
+   "what": "同上",
+   "new": "has_cap('admin_request')"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "erasure_requests.p_er",
+   "what": "ロール固定→能力",
+   "new": "has_cap('admin_request') and app_can_access(client_id)"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "erasure_targets.p_er_tg",
+   "what": "削除要請が見える範囲に限定",
+   "new": "(has_cap('erasure_intake') or has_cap('erasure_approve')) and exists (select 1 from erasure_requests r where r.id = request_id)"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "followup_task_events.p_followe",
+   "what": "ロール固定→能力。顧客で絞る",
+   "new": "has_cap('incident_manage') and exists (select 1 from followup_tasks t where t.id = task_id and app_can_access(t.client_id))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "generation_rule_versions.p_genrv",
+   "what": "同上",
+   "new": "has_cap('candidate_view') and exists (select 1 from generation_runs g where g.id = generation_run_id and app_can_access(g.client_id))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "incident_events.p_incev3",
+   "what": "同上",
+   "new": "has_cap('incident_manage') and exists (select 1 from incidents i where i.id = incident_id and app_can_access(i.client_id))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "incident_links.p_incl",
+   "what": "同上",
+   "new": "has_cap('incident_manage') and exists (select 1 from incidents i where i.id = incident_id and app_can_access(i.client_id))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "inspection_rule_versions.p_insrv",
+   "what": "同上",
+   "new": "has_cap('candidate_view') and exists (select 1 from inspections i where i.id = inspection_id and app_can_access(i.client_id))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "integration_ingest_log.p_ing",
+   "what": "顧客で絞る",
+   "new": "has_cap('incident_manage') and app_can_access(client_id, store_id)"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "integration_sync_state.p_isync",
+   "what": "店舗の顧客で絞る",
+   "new": "has_cap('incident_manage') and exists (select 1 from stores s where s.id = store_id and app_can_access(s.client_id, s.id))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "issue_tags.p_tags",
+   "what": "ロール固定→能力（全社の設定）",
+   "new": "has_cap('candidate_view')"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "keyword_usage_records.p_kwuse",
+   "what": "顧客で絞る",
+   "new": "(has_cap('quality_review_handle') or has_cap('candidate_view')) and app_can_access(client_id, store_id)"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "legal_reviews.p_legal",
+   "what": "顧客で絞る",
+   "new": "(has_cap('legal_review_record') or has_cap('admin_request')) and (client_id is null or app_can_access(client_id))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "monitoring_evaluations.p_moneval",
+   "what": "ロール固定→能力。顧客で絞る",
+   "new": "has_cap('candidate_view') and exists (select 1 from rule_monitorings m where m.id = monitoring_id and (m.client_id is null or app_can_access(m.client_id)))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "policy_settings.p_policy",
+   "what": "ロール固定→能力",
+   "new": "has_cap('candidate_view')"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "prompt_template_versions.p_ptv",
+   "what": "同上",
+   "new": "has_cap('candidate_view')"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "prompt_templates.p_pt",
+   "what": "同上",
+   "new": "has_cap('candidate_view')"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "regression_runs.p_runs",
+   "what": "ロール固定→能力。評価データの顧客で絞る",
+   "new": "has_cap('candidate_view') and exists (select 1 from dataset_versions v where v.id = dataset_version_id and (v.client_id is null or app_can_access(v.client_id)))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "regression_results.p_results",
+   "what": "同上（実行が見える範囲）",
+   "new": "has_cap('candidate_view') and exists (select 1 from regression_runs r where r.id = run_id)"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "regression_run_finals.p_finals",
+   "what": "同上",
+   "new": "has_cap('candidate_view') and exists (select 1 from regression_runs r where r.id = run_id)"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "retention_policies.p_ret",
+   "what": "顧客で絞る",
+   "new": "(has_cap('admin_request') or has_cap('erasure_intake')) and (client_id is null or app_can_access(client_id))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "rule_applications.p_apps",
+   "what": "ロール固定→能力。ルールの顧客で絞る",
+   "new": "has_cap('candidate_view') and exists (select 1 from rule_sets r where r.id = rule_set_id and (r.client_id is null or app_can_access(r.client_id)))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "rule_monitorings.p_mon",
+   "what": "同上",
+   "new": "has_cap('candidate_view') and (client_id is null or app_can_access(client_id))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "rule_result_views.p_views",
+   "what": "ロール固定→能力",
+   "new": "has_cap('admin_request')"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "rule_sources.p_src",
+   "what": "ロール固定→能力（全社の根拠）",
+   "new": "has_cap('candidate_view')"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "rule_version_edits.p_rve",
+   "what": "ロール固定→能力。顧客で絞る",
+   "new": "has_cap('candidate_view') and exists (select 1 from rule_set_versions v where v.id = rule_set_version_id and (v.client_id is null or app_can_access(v.client_id)))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "rule_version_sources.p_rvs",
+   "what": "同上",
+   "new": "has_cap('candidate_view') and exists (select 1 from rule_set_versions v where v.id = rule_set_version_id and (v.client_id is null or app_can_access(v.client_id)))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "system_flags.p_flags",
+   "what": "ロール固定→能力（品質責任者・管理者）",
+   "new": "has_cap('posting_stop')"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "rule_sets.p_rule_sets",
+   "what": "ロール固定→能力",
+   "new": "has_cap('candidate_view') and (client_id is null or app_can_access(client_id))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "rule_set_versions.p_rule_vers",
+   "what": "同上",
+   "new": "has_cap('candidate_view') and (client_id is null or app_can_access(client_id))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "dataset_versions.p_ds",
+   "what": "同上",
+   "new": "has_cap('candidate_view') and (client_id is null or app_can_access(client_id))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "dataset_cases.p_cases",
+   "what": "同上",
+   "new": "has_cap('candidate_view') and (client_id is null or app_can_access(client_id))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "dataset_candidates.p_dscand",
+   "what": "同上",
+   "new": "has_cap('candidate_view') and app_can_access(client_id)"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "analysis_runs.p_analysis",
+   "what": "同上",
+   "new": "has_cap('candidate_view') and app_can_access(client_id)"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "improvement_candidates.p_cand",
+   "what": "同上",
+   "new": "has_cap('candidate_view') and (client_id is null or app_can_access(client_id))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "candidate_evidence.p_evid",
+   "what": "同上",
+   "new": "has_cap('candidate_view') and (client_id is null or app_can_access(client_id))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "content_blobs.p_blobs",
+   "what": "ロールの存在確認→能力（全ロールが保有）",
+   "new": "app_can_access(client_id) and (kind <> 'reviewer_identity' or has_cap('edit_reply'))"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "incidents.p_inc3",
+   "what": "同上",
+   "new": "has_cap('incident_manage') and app_can_access(client_id)"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "followup_tasks.p_follow",
+   "what": "同上",
+   "new": "has_cap('incident_manage') and app_can_access(client_id)"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "ai_calls.p_aic",
+   "what": "同上",
+   "new": "has_cap('candidate_view') and app_can_access(client_id)"
+  },
+  {
+   "id": "G6",
+   "kind": "ポリシーの置き換え",
+   "target": "redaction_reports.p_red",
+   "what": "同上",
+   "new": "has_cap('candidate_view') and app_can_access(client_id)"
+  },
+  {
+   "id": "G7",
+   "kind": "列の権限",
+   "target": "staff.person_ref",
+   "what": "利用者に公開しない（service_role のみ）"
+  },
+  {
+   "id": "G8",
+   "kind": "関数の実行権限",
+   "target": "全関数",
+   "what": "利用者は8関数（9署名）のみ。他は service_role のみ"
+  },
+  {
+   "id": "G9",
+   "kind": "初期データ",
+   "target": "policy_settings",
+   "what": "SLA 3キー（4・8・24営業時間）のみ投入。他6キーは未設定のまま"
+  },
+  {
+   "id": "G10",
+   "kind": "ビューの置き換え",
+   "target": "v_system_action_gaps",
+   "what": "システムが作成した品質責任者確認の案件の記録漏れも検出"
+  }
+ ]
+}

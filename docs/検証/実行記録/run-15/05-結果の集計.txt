@@ -1,0 +1,57 @@
+■ 結果の集計（グループ別）
+RLS（疑似） | 合格=15 不合格=1
+個人情報 | 合格=8 不合格=1
+候補3案 | 合格=1 不合格=5
+候補の選択 | 合格=2 不合格=10
+削除 | 合格=11 不合格=3
+匿名化 | 合格=6 不合格=1
+承認 | 合格=4 不合格=3
+承認の失効 | 合格=3 不合格=5
+投稿版＝承認版 | 合格=2 不合格=1
+本文なし | 合格=4 不合格=6
+権限（疑似） | 合格=7 不合格=2
+状態遷移 | 合格=3 不合格=0
+追記専用 | 合格=5 不合格=2
+顧客の分離 | 合格=6 不合格=0
+■ 合計：合格=77 不合格=40 計=117
+■ 不合格の一覧
+権限（疑似） | anon：関数の実行を拒否（F6） | エラーなし
+権限（疑似） | anon に、実行権限のある関数が0件（拡張を含む） | 偽/NULL
+RLS（疑似） | RLS有効の全表に、読み取りのポリシーがある | 偽/NULL
+個人情報 | vault_registry_gaps：保管庫を参照する列の登録漏れが0件 | invalid escape string
+本文なし | APIの本文項目が空：本文未取得（api_field_absent）として保存できる | new row for relation "review_revisions" violates check constraint "chk_active_has_body"
+本文なし | スタッフが手動で記録しても、確認の記録がなければ、コミットできない（遅延制約） | new row for relation "review_revisions" violates check constraint "chk_active_has_body"
+候補3案 | 候補が2案では、コミットできない（遅延制約） | return type mismatch in function declared to return record
+候補3案 | candidate_count が3以外（2）は保存できない | return type mismatch in function declared to return record
+候補3案 | facts_snapshot に文章を入れられない（参照のみ） | return type mismatch in function declared to return record
+候補3案 | 候補3案を、1つのまとまりとして保存できる | return type mismatch in function declared to return record
+候補3案 | 候補の番号（案番号）の重複を拒否 | insert or update on table "reply_candidates" violates foreign key constraint "reply_candidates_set_id_client_id_fkey"
+追記専用 | 候補の更新を拒否 | エラーなし（期待：append|mutat|not allowed|forbid）
+候補の選択 | 候補由来の版は、選択の事象がなければ、コミットできない（遅延制約） | insert or update on table "reply_versions" violates foreign key constraint "fk_version_candidate"
+候補の選択 | 管理者は、候補を選択できない（select_reply_candidate は、操作者・品質責任者のみ） | insert or update on table "reply_versions" violates foreign key constraint "fk_version_candidate"
+候補の選択 | 他の顧客の操作者は、候補を選択できない | insert or update on table "reply_versions" violates foreign key constraint "fk_version_candidate"
+候補の選択 | 操作者Aが、候補1を選択できる（最初の版と、選択の事象） | insert or update on table "reply_versions" violates foreign key constraint "fk_version_candidate"
+候補の選択 | 選択中に、別の候補を選択できない（先に解除が必要） | insert or update on table "reply_versions" violates foreign key constraint "fk_version_candidate"
+候補の選択 | 選択を解除できる（理由コードつき。履歴に残る） | seq must be the next number
+候補の選択 | 解除済みの版の上に、手動の修正を重ねられない（選び直しが先） | エラーなし（期待：released）
+候補の選択 | 解除した版に、同じ事象を二重に解除できない | seq must be the next number
+候補の選択 | 品質責任者A1が、別の候補（候補3）を選び直せる（選び直しの回数の上限なし） | insert or update on table "reply_versions" violates foreign key constraint "fk_version_candidate"
+候補の選択 | 選択・解除の履歴が、すべて残っている（3件：選択→解除→選択） | 偽/NULL
+承認 | 選択した品質責任者本人は、承認できない（自己承認の禁止） | only the latest version can be approved
+承認 | 別の品質責任者A2は、承認できる（最新版・検査合格・関与者でない） | only the latest version can be approved
+承認 | 承認により、返信の状態が approved になる（システム処理） | 偽/NULL
+追記専用 | 承認の更新を拒否 | エラーなし（期待：append|mutat|not allowed|forbid）
+投稿版＝承認版 | 承認された版・正しいダイジェストでの投稿の記録は作れる | approval is no longer valid (a newer version exists): re-approval is required
+承認の失効 | 以前の承認が、失効として記録される（承認の履歴は残る） | 偽/NULL
+承認の失効 | 返信の状態が、再確認待ち（needs_recheck）に戻る（システム処理） | 偽/NULL
+承認の失効 | システム処理が、system_action_log に記録される | 偽/NULL
+承認の失効 | システム処理による状態履歴に、実行主体（system）と記録への参照がある | 偽/NULL
+承認の失効 | 記録漏れの検出ビュー v_system_action_gaps が 0件（既知：移行前のシステム処理が残るため、0件にならない。28章） | 偽/NULL
+本文なし | スタッフが元データ（管理画面）を確認して、本文なしを確定できる（版と確認を同一トランザクションで） | new row for relation "review_revisions" violates check constraint "chk_active_has_body"
+本文なし | 別のスタッフは、他のスタッフが記録した版の「本文なし」を確認できない | new row for relation "review_revisions" violates check constraint "chk_active_has_body"
+本文なし | body_state_conditions：本文なしは生成する／本文未取得は生成しない | return type mismatch in function declared to return record
+本文なし | 本文未取得の口コミでは、候補の作成を拒否 | new row for relation "review_revisions" violates check constraint "chk_active_has_body"
+匿名化 | 口コミ本文以外（返信の本文）の匿名化文は作れない | null value in column "content_id" of relation "anonymized_texts" violates not-null constraint
+削除 | collect_blob_ids：返信（reply_body）を、候補・版・修正から集める（重複を除いて4件：候補3＋修正後の1） | 偽/NULL
+削除 | 削除の実施記録（erasure_ledger）に、消去した件数（返信の本文4件）と匿名化した件数（口コミ本文1件）が、正しく記録される | 偽/NULL
+削除 | 削除後も、行（ID・日時・ダイジェスト）は残る（業務・承認履歴を失わない） | 偽/NULL

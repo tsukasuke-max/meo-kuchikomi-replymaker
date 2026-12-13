@@ -1,0 +1,4 @@
+b22094449d031501f3fb534faff29c72daae990a87084bf607ad9889d0e32acf *C:/Users/info/Dev/meo-kuchikomi-reply/db/a_auth.sql
+85bd98cdb794dccf572eca29027b5125701d97326a11fd42ab614bb74e1f5115 *C:/Users/info/Dev/meo-kuchikomi-reply/db/tests/a_tests.sql
+6a118a1b36075c191f046e24e19fa1cd886ffab4b311825a903aee61728a7558 *C:/Users/info/Dev/meo-kuchikomi-reply/db/tests/env_stub.sql
+cce2c3fbb42d0436932990e7937f65cac444d1c6099113338d248be90e5e525f *C:/Users/info/Dev/meo-kuchikomi-reply/db/tests/verify_helpers.sql

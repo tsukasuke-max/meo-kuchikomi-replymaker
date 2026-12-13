@@ -1,0 +1,40 @@
+■ 結果の集計（グループ別）
+RLS（疑似） | 合格=16 不合格=0
+個人情報 | 合格=9 不合格=0
+候補3案 | 合格=1 不合格=5
+候補の選択 | 合格=2 不合格=10
+承認 | 合格=4 不合格=3
+承認の失効 | 合格=4 不合格=4
+投稿版＝承認版 | 合格=0 不合格=3
+本文なし | 合格=4 不合格=0
+権限（疑似） | 合格=9 不合格=0
+追記専用 | 合格=5 不合格=2
+■ 合計：合格=54 不合格=27 計=81
+■ 不合格の一覧
+候補3案 | 候補が2案では、コミットできない（遅延制約） | return type mismatch in function declared to return record
+候補3案 | candidate_count が3以外（2）は保存できない | return type mismatch in function declared to return record
+候補3案 | facts_snapshot に文章を入れられない（参照のみ） | return type mismatch in function declared to return record
+候補3案 | 候補3案を、1つのまとまりとして保存できる | return type mismatch in function declared to return record
+候補3案 | 候補の番号（案番号）の重複を拒否 | insert or update on table "reply_candidates" violates foreign key constraint "reply_candidates_set_id_client_id_fkey"
+追記専用 | 候補の更新を拒否 | エラーなし（期待：append|mutat|not allowed|forbid）
+候補の選択 | 候補由来の版は、選択の事象がなければ、コミットできない（遅延制約） | insert or update on table "reply_versions" violates foreign key constraint "fk_version_candidate"
+候補の選択 | 管理者は、候補を選択できない（select_reply_candidate は、操作者・品質責任者のみ） | insert or update on table "reply_versions" violates foreign key constraint "fk_version_candidate"
+候補の選択 | 他の顧客の操作者は、候補を選択できない | insert or update on table "reply_versions" violates foreign key constraint "fk_version_candidate"
+候補の選択 | 操作者Aが、候補1を選択できる（最初の版と、選択の事象） | insert or update on table "reply_versions" violates foreign key constraint "fk_version_candidate"
+候補の選択 | 選択中に、別の候補を選択できない（先に解除が必要） | insert or update on table "reply_versions" violates foreign key constraint "fk_version_candidate"
+候補の選択 | 選択を解除できる（理由コードつき。履歴に残る） | seq must be the next number
+候補の選択 | 解除済みの版の上に、手動の修正を重ねられない（選び直しが先） | エラーなし（期待：released）
+候補の選択 | 解除した版に、同じ事象を二重に解除できない | seq must be the next number
+候補の選択 | 品質責任者A1が、別の候補（候補3）を選び直せる（選び直しの回数の上限なし） | insert or update on table "reply_versions" violates foreign key constraint "fk_version_candidate"
+候補の選択 | 選択・解除の履歴が、すべて残っている（3件：選択→解除→選択） | 偽/NULL
+承認 | 選択した品質責任者本人は、承認できない（自己承認の禁止） | only the latest version can be approved
+承認 | 別の品質責任者A2は、承認できる（最新版・検査合格・関与者でない） | only the latest version can be approved
+承認 | 承認により、返信の状態が approved になる（システム処理） | 偽/NULL
+追記専用 | 承認の更新を拒否 | エラーなし（期待：append|mutat|not allowed|forbid）
+投稿版＝承認版 | 承認と異なる版（版1）での投稿の記録を拒否（複合外部キー） | approval is no longer valid (a newer version exists): re-approval is required
+投稿版＝承認版 | 承認された版でも、ダイジェストが異なる投稿の記録を拒否 | approval is no longer valid (a newer version exists): re-approval is required
+投稿版＝承認版 | 承認された版・正しいダイジェストでの投稿の記録は作れる | approval is no longer valid (a newer version exists): re-approval is required
+承認の失効 | 以前の承認が、失効として記録される（承認の履歴は残る） | 偽/NULL
+承認の失効 | 返信の状態が、再確認待ち（needs_recheck）に戻る（システム処理） | 偽/NULL
+承認の失効 | システム処理が、system_action_log に記録される | 偽/NULL
+承認の失効 | システム処理による状態履歴に、実行主体（system）と記録への参照がある | 偽/NULL

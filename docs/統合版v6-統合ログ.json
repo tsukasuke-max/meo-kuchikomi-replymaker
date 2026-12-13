@@ -1,0 +1,497 @@
+{
+ "generatedAt": "2026-12-11",
+ "sources": [
+  {
+   "file": "設計案v2-DDL案.sql",
+   "sha256": "d67446e1f31bf97fc9e67391821afad5fc49a8e0601f021737adef3afaee0008"
+  },
+  {
+   "file": "設計案v3-DDL案.sql",
+   "sha256": "f2c79ffa4c033bc090a98ad6915666f7a9e3f4ff5dab8388309ab5f8c6d317e7"
+  },
+  {
+   "file": "設計案v4-DDL案.sql",
+   "sha256": "1166dd8199a2a423cfe094e016a3ebc1984d457a4f97debd49c29c8b03a32be1"
+  },
+  {
+   "file": "設計案v5-DDL案.sql",
+   "sha256": "4f94f5b2cc1e6160b8fc34a79432fc2fea0caddb3b68967bfb12ef50e7427135"
+  },
+  {
+   "file": "最終設計v5.1-DDL案.sql",
+   "sha256": "0f11733b6b7c979eb90fd3ff11d614c612524976278ceef1ea8c6097107bd2b2"
+  },
+  {
+   "file": "最終設計v5.2-DDL案.sql",
+   "sha256": "e479e5868cb14323dbc5f80b1d307fff7b01a34f81864b6ef35b67cc7bb4dcd9"
+  },
+  {
+   "file": "最終設計v5.3-DDL案.sql",
+   "sha256": "2989b69ff11f21674ac5b59377de943b2a0ccd922f895289557d25bc46d48613"
+  },
+  {
+   "file": "最終設計v5.4-DDL案.sql",
+   "sha256": "7a9970c2c083d6a2d05ac733e16889fc576699f6f6640419a96efdf303bc371b"
+  },
+  {
+   "file": "最終設計v5.5-DDL案.sql",
+   "sha256": "88a1bf57db495136b8840adcf7296aae0382628b4ff0c0422b67e50db8381d7c"
+  },
+  {
+   "file": "統合版v6-方針反映-DDL案.sql",
+   "sha256": "2928a21c402ff13756f16cb741f738492bd833e81b9f9bbcd1e82af634cd76f3"
+  }
+ ],
+ "fixes": [
+  {
+   "src": "最終設計v5.3",
+   "what": "check_version_has_selection のドル引用の不備（$ → $$）。この関数は v5.4 で削除され、統合版には含まれない"
+  },
+  {
+   "src": "最終設計v5.5",
+   "what": "vault_registry の do ブロックのドル引用の不備（$ → $$）"
+  }
+ ],
+ "removed": [
+  {
+   "what": "設計案v2:L157 index ux_rule_sets [rule_sets]",
+   "why": "索引の削除",
+   "by": "設計案v3:L430 drop ux_rule_sets"
+  },
+  {
+   "what": "設計案v2:L796 table [incident_events] create",
+   "why": "表の削除（incident_events）",
+   "by": "設計案v3:L722 drop incident_events"
+  },
+  {
+   "what": "設計案v2:L917 policy p_incev [incident_events]",
+   "why": "表の削除（incident_events）",
+   "by": "設計案v3:L722 drop incident_events"
+  },
+  {
+   "what": "設計案v2:L807 table [rule_applications] alter",
+   "why": "削除する表（incidents）への外部キー。表の再作成の後に再追加する（元の順序では、削除が失敗する）",
+   "by": "設計案v3:L722 drop incidents"
+  },
+  {
+   "what": "設計案v2:L788 table [incidents] create",
+   "why": "表の削除（incidents）",
+   "by": "設計案v3:L722 drop incidents"
+  },
+  {
+   "what": "設計案v2:L916 policy p_inc [incidents]",
+   "why": "表の削除（incidents）",
+   "by": "設計案v3:L722 drop incidents"
+  },
+  {
+   "what": "設計案v3:L147 index ux_reviews_gref [reviews]",
+   "why": "索引の削除",
+   "by": "設計案v4:L175 drop ux_reviews_gref"
+  },
+  {
+   "what": "設計案v3:L501 view v_approval_queue",
+   "why": "ビューの削除（再作成のため）",
+   "by": "設計案v4:L370 drop v_approval_queue"
+  },
+  {
+   "what": "設計案v3:L467 function reply_participants",
+   "why": "関数の削除",
+   "by": "設計案v4:L371 drop reply_participants"
+  },
+  {
+   "what": "設計案v4:L542 trigger trg_check_escalation_event [quality_review_events]",
+   "why": "トリガーの削除",
+   "by": "設計案v5:L220 drop trg_check_escalation_event [quality_review_events]"
+  },
+  {
+   "what": "設計案v5:L118 view v_lead_coverage",
+   "why": "ビューの削除（再作成のため）",
+   "by": "最終設計v5.1:L11 drop v_lead_coverage"
+  },
+  {
+   "what": "設計案v5:L107 view v_approval_queue",
+   "why": "ビューの削除（再作成のため）",
+   "by": "最終設計v5.1:L100 drop v_approval_queue"
+  },
+  {
+   "what": "最終設計v5.3:L132 trigger trg_version_needs_selection [reply_versions]",
+   "why": "トリガーの削除",
+   "by": "最終設計v5.4:L59 drop trg_version_needs_selection [reply_versions]"
+  },
+  {
+   "what": "最終設計v5.3:L125 function check_version_has_selection",
+   "why": "関数の削除",
+   "by": "最終設計v5.4:L60 drop check_version_has_selection"
+  },
+  {
+   "what": "最終設計v5.3:L108 function check_candidate_selection",
+   "why": "関数の削除",
+   "by": "最終設計v5.4:L61 drop check_candidate_selection"
+  },
+  {
+   "what": "最終設計v5.3:L96 table [reply_candidate_selections] create",
+   "why": "表の削除（reply_candidate_selections）",
+   "by": "最終設計v5.4:L62 drop reply_candidate_selections"
+  },
+  {
+   "what": "最終設計v5.3:L123 trigger trg_check_selection [reply_candidate_selections]",
+   "why": "表の削除（reply_candidate_selections）",
+   "by": "最終設計v5.4:L62 drop reply_candidate_selections"
+  },
+  {
+   "what": "最終設計v5.3:L267 policy p_cand_sel [reply_candidate_selections]",
+   "why": "表の削除（reply_candidate_selections）",
+   "by": "最終設計v5.4:L62 drop reply_candidate_selections"
+  },
+  {
+   "what": "最終設計v5.3:L94 index uq_version_per_candidate [reply_versions]",
+   "why": "索引の削除",
+   "by": "最終設計v5.4:L63 drop uq_version_per_candidate"
+  },
+  {
+   "what": "設計案v4:L537 function check_escalation_event",
+   "why": "未使用の関数（v5で、トリガー trg_check_escalation_event を削除し、能力 resolve_escalation も廃止したため）",
+   "by": "統合時の判断"
+  },
+  {
+   "what": "最終設計v5.3:L249 execute create trigger trg_audit after insert on reply_candidate_sel",
+   "why": "削除済みの表",
+   "by": "v5.4"
+  }
+ ],
+ "superseded": [
+  {
+   "kind": "function",
+   "name": "check_analysis_run",
+   "old": "設計案v2:L588",
+   "by": "設計案v3:L56"
+  },
+  {
+   "kind": "function",
+   "name": "check_edit_reason",
+   "old": "設計案v2:L323",
+   "by": "設計案v3:L190"
+  },
+  {
+   "kind": "function",
+   "name": "check_approval",
+   "old": "設計案v2:L401",
+   "by": "設計案v3:L476"
+  },
+  {
+   "kind": "function",
+   "name": "check_evidence",
+   "old": "設計案v2:L635",
+   "by": "設計案v3:L546"
+  },
+  {
+   "kind": "function(署名違い)",
+   "name": "begin_ai_call",
+   "old": "設計案v3:L399",
+   "by": "設計案v4:L301",
+   "note": "署名が変わったため、置き換えではなく別の関数（オーバーロード）になる不具合。統合時に旧署名を除去"
+  },
+  {
+   "kind": "function",
+   "name": "check_approval",
+   "old": "設計案v3:L476",
+   "by": "設計案v4:L393"
+  },
+  {
+   "kind": "function",
+   "name": "check_admin_floor",
+   "old": "設計案v4:L77",
+   "by": "設計案v5:L45"
+  },
+  {
+   "kind": "function",
+   "name": "guard_classification",
+   "old": "設計案v4:L357",
+   "by": "設計案v5:L155"
+  },
+  {
+   "kind": "function",
+   "name": "generation_allowed",
+   "old": "設計案v4:L493",
+   "by": "設計案v5:L224"
+  },
+  {
+   "kind": "function",
+   "name": "check_fact_check_event",
+   "old": "設計案v4:L479",
+   "by": "設計案v5:L234"
+  },
+  {
+   "kind": "function",
+   "name": "on_inspection_undetermined",
+   "old": "設計案v4:L550",
+   "by": "設計案v5:L243"
+  },
+  {
+   "kind": "function",
+   "name": "required_steps",
+   "old": "設計案v4:L383",
+   "by": "設計案v5:L306"
+  },
+  {
+   "kind": "function",
+   "name": "reply_participants",
+   "old": "設計案v4:L372",
+   "by": "設計案v5:L310"
+  },
+  {
+   "kind": "function",
+   "name": "check_approval",
+   "old": "設計案v4:L393",
+   "by": "設計案v5:L319"
+  },
+  {
+   "kind": "function",
+   "name": "after_approval",
+   "old": "設計案v4:L427",
+   "by": "設計案v5:L339"
+  },
+  {
+   "kind": "function",
+   "name": "guard_case",
+   "old": "設計案v2:L448",
+   "by": "設計案v5:L458"
+  },
+  {
+   "kind": "function",
+   "name": "lead_coverage_ok",
+   "old": "設計案v5:L124",
+   "by": "最終設計v5.1:L26"
+  },
+  {
+   "kind": "function",
+   "name": "generation_allowed",
+   "old": "設計案v5:L224",
+   "by": "最終設計v5.1:L59"
+  },
+  {
+   "kind": "function",
+   "name": "business_minutes",
+   "old": "最終設計v5.1:L75",
+   "by": "最終設計v5.1:L221"
+  },
+  {
+   "kind": "function",
+   "name": "is_available",
+   "old": "設計案v5:L62",
+   "by": "最終設計v5.1:L258"
+  },
+  {
+   "kind": "function",
+   "name": "check_approval",
+   "old": "設計案v5:L319",
+   "by": "最終設計v5.1:L271"
+  },
+  {
+   "kind": "function",
+   "name": "on_status_event",
+   "old": "設計案v2:L374",
+   "by": "最終設計v5.1:L311"
+  },
+  {
+   "kind": "function",
+   "name": "check_admin_request_event",
+   "old": "設計案v3:L89",
+   "by": "最終設計v5.1:L327"
+  },
+  {
+   "kind": "function",
+   "name": "block_generation",
+   "old": "設計案v4:L506",
+   "by": "最終設計v5.2:L77"
+  },
+  {
+   "kind": "function",
+   "name": "reply_participants",
+   "old": "設計案v5:L310",
+   "by": "最終設計v5.3:L136"
+  },
+  {
+   "kind": "function",
+   "name": "approval_is_valid",
+   "old": "最終設計v5.3:L184",
+   "by": "最終設計v5.4:L145"
+  },
+  {
+   "kind": "function",
+   "name": "on_version_added",
+   "old": "最終設計v5.3:L190",
+   "by": "最終設計v5.4:L181"
+  },
+  {
+   "kind": "function",
+   "name": "reply_participants",
+   "old": "最終設計v5.3:L136",
+   "by": "最終設計v5.4:L199"
+  },
+  {
+   "kind": "function",
+   "name": "collect_blob_ids",
+   "old": "最終設計v5.4:L222",
+   "by": "最終設計v5.5:L167"
+  },
+  {
+   "kind": "function",
+   "name": "execute_erasure",
+   "old": "設計案v3:L236",
+   "by": "最終設計v5.5:L240"
+  },
+  {
+   "kind": "function",
+   "name": "check_selection_event",
+   "old": "最終設計v5.4:L95",
+   "by": "統合版v6-方針反映:L14"
+  },
+  {
+   "kind": "function",
+   "name": "check_body_confirmation",
+   "old": "最終設計v5.4:L256",
+   "by": "統合版v6-方針反映:L67"
+  }
+ ],
+ "overloads": [
+  {
+   "name": "business_minutes",
+   "sigs": [
+    "timestamptz,timestamptz,uuid",
+    "timestamptz,timestamptz"
+   ],
+   "src": "最終設計v5.1:L209"
+  },
+  {
+   "name": "business_minutes",
+   "sigs": [
+    "timestamptz,timestamptz",
+    "timestamptz,timestamptz,uuid"
+   ],
+   "src": "最終設計v5.1:L221"
+  }
+ ],
+ "renames": [
+  {
+   "from": "escalations",
+   "to": "quality_review_cases",
+   "at": "設計案v5:L187",
+   "textsRewritten": 6
+  },
+  {
+   "from": "escalation_events",
+   "to": "quality_review_events",
+   "at": "設計案v5:L188",
+   "textsRewritten": 4
+  }
+ ],
+ "doMerge": [
+  {
+   "refkeys": "incidents",
+   "readded": 1
+  },
+  {
+   "removedNames": [
+    "reply_candidate_selections"
+   ],
+   "from": [
+    "設計案v2:L834",
+    "設計案v3:L784",
+    "設計案v4:L579",
+    "設計案v5:L475",
+    "最終設計v5.1:L183",
+    "最終設計v5.1:L377",
+    "最終設計v5.2:L170",
+    "最終設計v5.2:L274",
+    "最終設計v5.2:L401",
+    "最終設計v5.3:L249",
+    "最終設計v5.4:L281",
+    "最終設計v5.5:L283"
+   ]
+  }
+ ],
+ "warnings": [],
+ "counts": {
+  "sources": 10,
+  "statementsRead": 777,
+  "live": 698,
+  "doBlocksIn": 13,
+  "doGroupsOut": 5,
+  "extraTriggerStmts": 4
+ },
+ "droppedTables": [
+  "incident_events",
+  "incidents",
+  "reply_candidate_selections"
+ ],
+ "doGroups": [
+  {
+   "names": 105,
+   "srcs": [
+    "設計案v2:L834",
+    "設計案v3:L784",
+    "設計案v4:L579",
+    "設計案v5:L475",
+    "最終設計v5.1:L183",
+    "最終設計v5.1:L377",
+    "最終設計v5.2:L170",
+    "最終設計v5.2:L274",
+    "最終設計v5.2:L401",
+    "最終設計v5.3:L249",
+    "最終設計v5.4:L281",
+    "最終設計v5.5:L283"
+   ]
+  },
+  {
+   "names": 105,
+   "srcs": [
+    "設計案v2:L834",
+    "設計案v3:L784",
+    "設計案v4:L579",
+    "設計案v5:L475",
+    "最終設計v5.1:L183",
+    "最終設計v5.1:L377",
+    "最終設計v5.2:L170",
+    "最終設計v5.2:L274",
+    "最終設計v5.2:L401",
+    "最終設計v5.3:L249",
+    "最終設計v5.4:L281",
+    "最終設計v5.5:L283"
+   ]
+  },
+  {
+   "names": 29,
+   "srcs": [
+    "設計案v2:L834",
+    "設計案v3:L784",
+    "設計案v4:L579",
+    "設計案v5:L475",
+    "最終設計v5.4:L281"
+   ]
+  },
+  {
+   "names": 133,
+   "srcs": [
+    "設計案v2:L859",
+    "設計案v3:L784",
+    "設計案v4:L579",
+    "設計案v5:L475",
+    "最終設計v5.1:L183",
+    "最終設計v5.1:L377",
+    "最終設計v5.2:L170",
+    "最終設計v5.2:L274",
+    "最終設計v5.2:L401",
+    "最終設計v5.3:L249",
+    "最終設計v5.4:L281",
+    "最終設計v5.5:L283"
+   ]
+  },
+  {
+   "names": 15,
+   "srcs": [
+    "最終設計v5.1:L377"
+   ]
+  }
+ ]
+}

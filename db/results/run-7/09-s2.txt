@@ -1,0 +1,3 @@
+BEGIN
+ERROR:  cannot remove the last active admin
+CONTEXT:  PL/pgSQL function admin_floor() line 9 at RAISE

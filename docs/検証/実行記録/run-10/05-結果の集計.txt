@@ -1,0 +1,26 @@
+■ 結果の集計（グループ別）
+RLS（疑似） | 合格=16 不合格=0
+個人情報 | 合格=9 不合格=0
+候補3案 | 合格=6 不合格=0
+候補の選択 | 合格=12 不合格=0
+削除 | 合格=6 不合格=7
+匿名化 | 合格=6 不合格=1
+承認 | 合格=7 不合格=0
+承認の失効 | 合格=7 不合格=1
+投稿版＝承認版 | 合格=3 不合格=0
+本文なし | 合格=9 不合格=1
+権限（疑似） | 合格=9 不合格=0
+状態遷移 | 合格=3 不合格=0
+追記専用 | 合格=7 不合格=0
+■ 合計：合格=100 不合格=10 計=110
+■ 不合格の一覧
+承認の失効 | 記録漏れの検出ビュー v_system_action_gaps が 0件（既知：移行前のシステム処理が残るため、0件にならない。28章） | 偽/NULL
+本文なし | 確認の記録に、API根拠（旧：api_response_empty）は使えない | confirmation is only for body_state = none
+匿名化 | 再特定リスクの検査への参照がない匿名化文は作れない | preparer and reviewer must match the anonymization review
+削除 | collect_blob_ids：返信（reply_body）を、候補・版・修正から集める（5件以上） | 偽/NULL
+削除 | 承認者と別の管理者が、匿名化（review_and_derived）を実行できる | null value in column "backup_purge_due_at" of relation "erasure_ledger" violates not-null constraint
+削除 | 匿名化：口コミ本文は、匿名化文に置き換わっている（status＝anonymized、鍵は破棄） | 偽/NULL
+削除 | 匿名化：返信（候補・版・修正）の本文は、消去されている（匿名化文を作らない） | 偽/NULL
+削除 | 匿名化：本文を持つ行（active）が、残っていない（口コミ・返信とも） | 偽/NULL
+削除 | 削除の実施記録（erasure_ledger）が、件数のみで残る | 偽/NULL
+削除 | 実行済みの削除要請は、再実行できない | null value in column "backup_purge_due_at" of relation "erasure_ledger" violates not-null constraint

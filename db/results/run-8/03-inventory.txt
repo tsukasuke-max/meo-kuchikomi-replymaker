@@ -1,0 +1,9 @@
+tables=8
+views=0
+functions(total)=23 security_definer=21 trigger_functions=6
+rpc(authenticated executable, non-helper)=11
+policies=10 restrictive=5
+triggers=20
+rls_enabled_tables=8
+types(enum)=1
+schema_fingerprint=dc92caf22f2b1c791e01dd9945f783d5

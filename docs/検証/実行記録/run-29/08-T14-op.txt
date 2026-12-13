@@ -1,0 +1,15 @@
+C:\Users\info\Dev\meo-kuchikomi-reply\docs\検証\T14-ゲート・復旧・削除記録の先行永続化.cjs:297
+  const f2=sql(RDB,`select recovery_finish_reapply('op-bob', $j$${JSON.stringify(ents)}$j$::jsonb, '${KEY}', ${J_.lastErasureSeq()})::text;`,{user:'recovery_operator',pw:RPASS});const o2=sql(RDB,`select recovery_open_gate('op-bob')::text;`,{user:'recovery_operator',pw:RPASS});
+                                                                                                                                                                                        ^
+
+SyntaxError: Identifier 'o2' has already been declared
+    at wrapSafe (node:internal/modules/cjs/loader:1900:18)
+    at Module._compile (node:internal/modules/cjs/loader:1942:20)
+    at Object..js (node:internal/modules/cjs/loader:2108:10)
+    at Module.load (node:internal/modules/cjs/loader:1690:32)
+    at Module._load (node:internal/modules/cjs/loader:1480:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:171:5)
+    at node:internal/main/run_main_module:33:47
+
+Node.js v26.13.1

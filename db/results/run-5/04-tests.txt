@@ -1,0 +1,136 @@
+bootstrap first admin
+合格 最初の管理者が登録され、監査記録に actor=NULL（認証基盤を経由しない操作）で残る
+合格 管理RPC経由の準備が成功（顧客2・店舗2・スタッフ5・担当3）
+合格 管理者：顧客=2（全顧客）
+合格 管理者：店舗=2
+合格 管理者：スタッフ=5
+合格 管理者：担当=3
+合格 品質責任者（顧客A担当）：顧客=1
+合格 品質責任者：顧客Bは見えない
+合格 品質責任者：店舗B1は見えない
+合格 運用担当者1（顧客A）：店舗=1（A1のみ）
+合格 運用担当者2（顧客B）：顧客Aは見えない
+合格 運用担当者2（顧客B）：顧客Bは見える
+合格 運用担当者：スタッフ表は、自分のみ
+合格 運用担当者：担当表は、自分の分のみ
+合格 スタッフ未登録のアカウント：何も見えない（顧客）
+合格 スタッフ未登録のアカウント：スタッフ表も見えない
+合格 未ログイン（uid なし）の authenticated：何も見えない
+合格 anon：表の読み取り不可
+合格 app_can_access：品質責任者は、顧客Aを許可・顧客Bを拒否
+合格 app_can_access：店舗を指定しても、他顧客の店舗は拒否
+合格 運用担当者：顧客の作成を拒否
+合格 品質責任者：スタッフの役割変更を拒否
+合格 運用担当者：スタッフの登録を拒否
+合格 運用担当者：担当の割当を拒否
+合格 運用担当者：監査連鎖の検証を拒否
+合格 スタッフ未登録のアカウント：管理RPCを拒否
+合格 uid なし：管理RPCを拒否
+合格 anon：管理RPCの実行を拒否
+合格 運用担当者：自分の役割を、直接UPDATE（昇格）できない
+合格 運用担当者：担当を、直接INSERTできない
+合格 運用担当者：顧客を、直接DELETEできない
+合格 管理者でも、表への直接UPDATEはできない（RPCのみ）
+合格 管理者でも、監査記録への直接INSERTはできない
+合格 管理者でも、監査記録のUPDATEはできない
+合格 authenticated：app_gate を、読めない
+合格 authenticated：app_gate を、更新できない
+合格 authenticated：role_capabilities を、書けない
+合格 authenticated：内部関数 audit_write を、直接実行できない
+合格 authenticated：内部関数 _set_reason を、直接実行できない
+合格 service_role：表を読めない（通常処理に使わない・権限なし）
+合格 service_role：管理RPCを実行できない
+合格 管理者：自分の役割を変更できない
+合格 管理者：自分を無効化できない
+合格 管理者：自分に担当を割り当てられない
+合格 管理者：自分自身を、スタッフとして再登録できない
+合格 理由なしの役割変更を拒否
+合格 同一人物（person_ref）の2アカウント登録を拒否
+合格 認証アカウントが存在しない uuid の登録を拒否
+合格 スタッフの削除を拒否（DB所有者でも。無効化で運用）
+合格 スタッフの id／person_ref の変更を拒否
+合格 最後の有効な管理者を、失えない（DB所有者でも）
+合格 管理者2が、管理者1を無効化できる（管理者が2名いれば成立）
+合格 店舗単位の担当（store_id あり）は、現時点で拒否（顧客単位のみ）
+合格 管理者：運用担当者2に、顧客Aの担当を追加
+合格 追加後：運用担当者2は、顧客Aも見える（顧客=2）
+合格 管理者：運用担当者2の顧客Aの担当を解除
+合格 解除後：運用担当者2は、顧客Aが見えない
+合格 存在しない担当の解除を拒否
+合格 管理者：運用担当者1を無効化
+合格 無効化後：運用担当者1は、何も見えない（顧客）
+合格 無効化後：運用担当者1は、スタッフ表も見えない
+合格 無効化後：app_role() は NULL・has_cap は偽
+合格 無効なスタッフへの担当の割当を拒否
+合格 管理者：運用担当者1を再有効化
+合格 再有効化後：運用担当者1は、顧客Aが見える
+合格 管理者：品質責任者の役割を管理者へ変更（権限の反映確認）
+合格 変更後：manage_staff あり・全顧客が見える
+合格 管理者：役割を、品質責任者へ戻す
+合格 戻した後：manage_staff なし・顧客=1
+合格 管理者1を、管理者2が再有効化（元の状態へ）
+合格 管理者：manage_staff=真・verify_post=偽
+合格 品質責任者：manage_staff=偽・verify_post=真
+合格 運用担当者：manage_staff=偽・verify_post=真
+合格 能力は2件・割当は3件のみ（付与範囲が最小）
+合格 開放時：anon が、状態を確認できる
+合格 閉鎖中：状態の確認（app_gate_status）は、anon で可能（最小限の状態情報）
+合格 閉鎖中：authenticated も状態を確認できる
+合格 閉鎖中：管理者でも、顧客が見えない
+合格 閉鎖中：管理者でも、スタッフが見えない
+合格 閉鎖中：担当が見えない
+合格 閉鎖中：監査記録が見えない
+合格 閉鎖中：運用担当者も、店舗が見えない
+合格 閉鎖中：app_role() は NULL・has_cap・app_can_access は偽
+合格 閉鎖中：管理RPCを拒否（顧客の作成）
+合格 閉鎖中：管理RPCを拒否（役割の変更）
+合格 閉鎖中：監査連鎖の検証も拒否
+合格 開放後：管理者の顧客が見える（復帰）
+合格 ゲートの開閉が、監査記録に残る（閉鎖・開放の2件）
+合格 ゲートの行を、削除できない（DB所有者でも）
+合格 ゲートの行を、追加できない（1行のみ）
+合格 ゲートの TRUNCATE を拒否
+合格 anon に、権限のある表が0件
+合格 service_role に、権限のある表が0件（通常処理に使わない）
+合格 authenticated に、書き込み権限のある表が0件
+合格 authenticated の読み取り権限は、5表のみ
+合格 PUBLIC への権限が、表・関数にない
+合格 authenticated が実行できる関数は、設計した14件のみ
+合格 anon が実行できる関数は、app_gate_status のみ
+合格 service_role が実行できる関数が0件
+合格 全関数に search_path = pg_catalog, public, pg_temp が固定
+合格 public の全オブジェクト（表・関数・列挙型）の所有者が app_owner（スーパーユーザーでない）
+合格 全表で RLS が有効（8表）
+合格 public に、ビューが0件（将来のビューは security_invoker 必須）
+合格 security_invoker のビュー経由でも、他顧客は見えない（運用担当者2：顧客B のみ）
+合格 ビュー経由の書き込みも拒否
+合格 pg_temp の同名の表（偽の staff／app_gate）で、権限判定を偽装できない
+合格 pg_temp の偽の clients／staff で、RLSの読み取りが広がらない（スタッフ未登録）
+判定不能 authenticated による request.jwt.claim.sub の自己設定（なりすまし）
+合格 管理者の操作の監査記録に、actor（auth.uid）が残る（役割変更）
+合格 接続ロール（session_user）が、全件に記録される
+合格 申告された理由は reason_declared（申告）として区別され、理由のない操作には付かない
+合格 監査記録に、顧客名・スタッフ名が含まれない
+合格 顧客・店舗・スタッフ・担当・ゲートの変更が記録されている（5表）
+合格 能力の割当の変更（DB所有者の操作）が、監査記録に残る
+合格 連鎖の検証：整合している
+合格 監査記録のUPDATEを拒否（DB所有者でも）
+合格 監査記録のDELETEを拒否
+合格 監査記録のTRUNCATEを拒否
+合格 改ざん（内容の書き換え）を、連鎖の検証が検知する
+合格 欠落（中間の行の削除）を、連鎖の検証が検知する
+合格 改ざん試験の後、トリガーが再有効化されている
+判定不能 末尾の行の削除の検知
+判定不能 個人別ロール・プーラー接続・既定の権限・Auth管理API・auth.users への REFERENCES 付与
+合格 監査対象の表の TRUNCATE を拒否（DB所有者でも）
+psql:C:/Users/info/Dev/meo-kuchikomi-reply/db/tests/a_tests.sql:188: NOTICE:  truncate cascades to table "stores"
+psql:C:/Users/info/Dev/meo-kuchikomi-reply/db/tests/a_tests.sql:188: NOTICE:  truncate cascades to table "staff_assignments"
+合格 顧客表の TRUNCATE を拒否
+psql:C:/Users/info/Dev/meo-kuchikomi-reply/db/tests/a_tests.sql:189: NOTICE:  truncate cascades to table "role_capabilities"
+合格 capabilities の全消去（CASCADE）を拒否
+合格 role_capabilities の全消去を拒否
+合格 1文で複数の管理者を同時に無効化しても、最後の管理者を失えない
+合格 1文で複数の管理者の役割を同時に変更しても、最後の管理者を失えない
+合格 REPEATABLE READ での管理者の変更を拒否（保護が成立しないため）
+合格 将来の関数の既定権限：app_owner が作る新しい関数は、PUBLIC・anon・authenticated・service_role から実行できない
+合格 app_owner のメンバー関係がない・inherit/replication なし

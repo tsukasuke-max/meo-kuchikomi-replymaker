@@ -1,0 +1,19 @@
+--- フェーズ op（運用開始の宣言の後）
+不合格 運用開始の宣言ができる（前提：管理者2名・主管理者・品質責任者2名・バックアップ確認記録・保持方針） ｜ psql:C:/Users/info/pgverify/work/_h30.sql:2: ERROR:  record "old" has no field "client_id"
+CONTEXT:  SQL statement "select distinct cl.id from client
+不合格 試験の実行が、途中で、例外で終了した ｜ psql:C:/Users/info/pgverify/work/_h30.sql:4: ERROR:  duplicate key value violates unique constraint "reviews_pkey"
+DETAIL:  Key (id)=(aaaaaaaa-0000-0
+Error: psql:C:/Users/info/pgverify/work/_h30.sql:4: ERROR:  duplicate key value violates unique constraint "reviews_pkey"
+DETAIL:  Key (id)=(aaaaaaaa-0000-0000-0000-ff0101000000) already exists.
+    at val (C:\Users\info\Dev\meo-kuchikomi-reply\docs\検証\T14-ゲート・復旧・削除記録の先行永続化.cjs:15:63)
+    at mkReview (C:\Users\info\Dev\meo-kuchikomi-reply\docs\検証\T14-ゲート・復旧・削除記録の先行永続化.cjs:65:3)
+    at op (C:\Users\info\Dev\meo-kuchikomi-reply\docs\検証\T14-ゲート・復旧・削除記録の先行永続化.cjs:148:12)
+    at Object.<anonymous> (C:\Users\info\Dev\meo-kuchikomi-reply\docs\検証\T14-ゲート・復旧・削除記録の先行永続化.cjs:303:34)
+    at Module._compile (node:internal/modules/cjs/loader:1968:14)
+    at Object..js (node:internal/modules/cjs/loader:2108:10)
+    at Module.load (node:internal/modules/cjs/loader:1690:32)
+    at Module._load (node:internal/modules/cjs/loader:1480:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:171:5)
+
+[T14 op] 合格=0 不合格=2

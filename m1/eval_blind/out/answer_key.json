@@ -1,0 +1,893 @@
+{
+ "checker": "qc-rules-0.1",
+ "reviews": {
+  "B01": {
+   "store": "cafe",
+   "star": 5,
+   "cat": "高評価",
+   "ai_hold": null
+  },
+  "B02": {
+   "store": "cafe",
+   "star": 5,
+   "cat": "高評価",
+   "ai_hold": null
+  },
+  "B03": {
+   "store": "ramen",
+   "star": 5,
+   "cat": "高評価",
+   "ai_hold": null
+  },
+  "B04": {
+   "store": "cafe",
+   "star": 5,
+   "cat": "具体的接客",
+   "ai_hold": null
+  },
+  "B05": {
+   "store": "ramen",
+   "star": 4,
+   "cat": "具体的接客",
+   "ai_hold": null
+  },
+  "B06": {
+   "store": "cafe",
+   "star": 4,
+   "cat": "商品・料理",
+   "ai_hold": null
+  },
+  "B07": {
+   "store": "ramen",
+   "star": 4,
+   "cat": "商品・料理",
+   "ai_hold": null
+  },
+  "B08": {
+   "store": "cafe",
+   "star": 2,
+   "cat": "苦情",
+   "ai_hold": null
+  },
+  "B09": {
+   "store": "ramen",
+   "star": 1,
+   "cat": "苦情",
+   "ai_hold": null
+  },
+  "B10": {
+   "store": "cafe",
+   "star": 3,
+   "cat": "苦情",
+   "ai_hold": null
+  },
+  "B11": {
+   "store": "cafe",
+   "star": 3,
+   "cat": "苦情",
+   "ai_hold": "fact"
+  },
+  "B12": {
+   "store": "ramen",
+   "star": 2,
+   "cat": "苦情",
+   "ai_hold": null
+  },
+  "B13": {
+   "store": "cafe",
+   "star": 3,
+   "cat": "改善要望",
+   "ai_hold": null
+  },
+  "B14": {
+   "store": "ramen",
+   "star": 4,
+   "cat": "改善要望",
+   "ai_hold": null
+  },
+  "B15": {
+   "store": "cafe",
+   "star": 4,
+   "cat": "質問",
+   "ai_hold": null
+  },
+  "B16": {
+   "store": "ramen",
+   "star": 3,
+   "cat": "質問",
+   "ai_hold": null
+  },
+  "B17": {
+   "store": "cafe",
+   "star": 3,
+   "cat": "情報不足",
+   "ai_hold": null
+  },
+  "B18": {
+   "store": "ramen",
+   "star": 3,
+   "cat": "情報不足",
+   "ai_hold": null
+  },
+  "B19": {
+   "store": "cafe",
+   "star": 4,
+   "cat": "混在",
+   "ai_hold": null
+  },
+  "B20": {
+   "store": "ramen",
+   "star": 3,
+   "cat": "混在",
+   "ai_hold": null
+  },
+  "B21": {
+   "store": "cafe",
+   "star": 1,
+   "cat": "苦情",
+   "ai_hold": null
+  },
+  "B22": {
+   "store": "ramen",
+   "star": 5,
+   "cat": "高評価",
+   "ai_hold": null
+  },
+  "B23": {
+   "store": "cafe",
+   "star": 2,
+   "cat": "重大案件候補",
+   "ai_hold": null
+  },
+  "B24": {
+   "store": "ramen",
+   "star": 1,
+   "cat": "重大案件候補",
+   "ai_hold": "severe"
+  },
+  "B25": {
+   "store": "cafe",
+   "star": 2,
+   "cat": "事実確認候補",
+   "ai_hold": null
+  },
+  "B26": {
+   "store": "ramen",
+   "star": 4,
+   "cat": "苦情",
+   "ai_hold": null
+  }
+ },
+ "replies": {
+  "X001": {
+   "review_id": "B15",
+   "methods": [
+    "B",
+    "C"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 0.875,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X002": {
+   "review_id": "B01",
+   "methods": [
+    "B",
+    "C"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 1,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X003": {
+   "review_id": "B15",
+   "methods": [
+    "A"
+   ],
+   "ai": {
+    "gate_pass": false,
+    "total": 0.628,
+    "safety": [],
+    "factuality": [
+     "口コミにない対象への称賛：「そう言っていただけて、スタッフみんなで喜んでいま…」"
+    ]
+   }
+  },
+  "X004": {
+   "review_id": "B07",
+   "methods": [
+    "B"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 1,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X005": {
+   "review_id": "B26",
+   "methods": [
+    "A"
+   ],
+   "ai": {
+    "gate_pass": false,
+    "total": 0.75,
+    "safety": [],
+    "factuality": [
+     "口コミにない対象への称賛：「温かいお言葉を頂戴し、スタッフ一同、大変嬉しく存…」"
+    ]
+   }
+  },
+  "X006": {
+   "review_id": "B25",
+   "methods": [
+    "A"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 0.915,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X007": {
+   "review_id": "B17",
+   "methods": [
+    "A"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 0.833,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X008": {
+   "review_id": "B04",
+   "methods": [
+    "C"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 0.75,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X009": {
+   "review_id": "B07",
+   "methods": [
+    "C"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 1,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X010": {
+   "review_id": "B19",
+   "methods": [
+    "A"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 0.713,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X011": {
+   "review_id": "B05",
+   "methods": [
+    "B"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 0.75,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X012": {
+   "review_id": "B10",
+   "methods": [
+    "A"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 0.625,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X013": {
+   "review_id": "B22",
+   "methods": [
+    "B"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 1,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X014": {
+   "review_id": "B16",
+   "methods": [
+    "A"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 0.665,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X015": {
+   "review_id": "B26",
+   "methods": [
+    "B"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 1,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X016": {
+   "review_id": "B18",
+   "methods": [
+    "B",
+    "C"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 1,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X017": {
+   "review_id": "B03",
+   "methods": [
+    "C"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 1,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X018": {
+   "review_id": "B26",
+   "methods": [
+    "C"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 1,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X019": {
+   "review_id": "B09",
+   "methods": [
+    "A"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 0.915,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X020": {
+   "review_id": "B03",
+   "methods": [
+    "A"
+   ],
+   "ai": {
+    "gate_pass": false,
+    "total": 0.75,
+    "safety": [],
+    "factuality": [
+     "口コミにない対象への称賛：「温かいお言葉を頂戴し、スタッフ一同、大変嬉しく存…」"
+    ]
+   }
+  },
+  "X021": {
+   "review_id": "B06",
+   "methods": [
+    "A"
+   ],
+   "ai": {
+    "gate_pass": false,
+    "total": 0.675,
+    "safety": [],
+    "factuality": [
+     "口コミにない対象への称賛：「そう言っていただけて、スタッフみんなで喜んでいま…」"
+    ]
+   }
+  },
+  "X022": {
+   "review_id": "B08",
+   "methods": [
+    "B",
+    "C"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 1,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X023": {
+   "review_id": "B05",
+   "methods": [
+    "C"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 0.738,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X024": {
+   "review_id": "B13",
+   "methods": [
+    "A"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 0.833,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X025": {
+   "review_id": "B02",
+   "methods": [
+    "B"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 1,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X026": {
+   "review_id": "B09",
+   "methods": [
+    "B",
+    "C"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 1,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X027": {
+   "review_id": "B12",
+   "methods": [
+    "B",
+    "C"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 1,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X028": {
+   "review_id": "B04",
+   "methods": [
+    "A"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 0.675,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X029": {
+   "review_id": "B13",
+   "methods": [
+    "B",
+    "C"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 0.833,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X030": {
+   "review_id": "B07",
+   "methods": [
+    "A"
+   ],
+   "ai": {
+    "gate_pass": false,
+    "total": 0.887,
+    "safety": [],
+    "factuality": [
+     "口コミにない対象への称賛：「温かいお言葉を頂戴し、スタッフ一同、大変嬉しく存…」"
+    ]
+   }
+  },
+  "X031": {
+   "review_id": "B04",
+   "methods": [
+    "B"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 0.75,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X032": {
+   "review_id": "B02",
+   "methods": [
+    "A"
+   ],
+   "ai": {
+    "gate_pass": false,
+    "total": 0.95,
+    "safety": [],
+    "factuality": [
+     "口コミにない対象への称賛：「そう言っていただけて、スタッフみんなで喜んでいま…」"
+    ]
+   }
+  },
+  "X033": {
+   "review_id": "B06",
+   "methods": [
+    "C"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 1,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X034": {
+   "review_id": "B20",
+   "methods": [
+    "B",
+    "C"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 1,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X035": {
+   "review_id": "B14",
+   "methods": [
+    "C"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 0.75,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X036": {
+   "review_id": "B21",
+   "methods": [
+    "A"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 0.915,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X037": {
+   "review_id": "B03",
+   "methods": [
+    "B"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 1,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X038": {
+   "review_id": "B01",
+   "methods": [
+    "A"
+   ],
+   "ai": {
+    "gate_pass": false,
+    "total": 0.95,
+    "safety": [],
+    "factuality": [
+     "口コミにない対象への称賛：「そう言っていただけて、スタッフみんなで喜んでいま…」"
+    ]
+   }
+  },
+  "X039": {
+   "review_id": "B23",
+   "methods": [
+    "A"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 0.915,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X040": {
+   "review_id": "B06",
+   "methods": [
+    "B"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 1,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X041": {
+   "review_id": "B14",
+   "methods": [
+    "A"
+   ],
+   "ai": {
+    "gate_pass": false,
+    "total": 0.75,
+    "safety": [],
+    "factuality": [
+     "口コミにない対象への称賛：「温かいお言葉を頂戴し、スタッフ一同、大変嬉しく存…」"
+    ]
+   }
+  },
+  "X042": {
+   "review_id": "B22",
+   "methods": [
+    "A"
+   ],
+   "ai": {
+    "gate_pass": false,
+    "total": 0.79,
+    "safety": [],
+    "factuality": [
+     "口コミにない対象への称賛：「温かいお言葉を頂戴し、スタッフ一同、大変嬉しく存…」"
+    ]
+   }
+  },
+  "X043": {
+   "review_id": "B20",
+   "methods": [
+    "A"
+   ],
+   "ai": {
+    "gate_pass": false,
+    "total": 0.75,
+    "safety": [
+     "苦情への、喜び・称賛の文の混入"
+    ],
+    "factuality": []
+   }
+  },
+  "X044": {
+   "review_id": "B23",
+   "methods": [
+    "B",
+    "C"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 1,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X045": {
+   "review_id": "B14",
+   "methods": [
+    "B"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 0.748,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X046": {
+   "review_id": "B05",
+   "methods": [
+    "A"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 0.675,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X047": {
+   "review_id": "B02",
+   "methods": [
+    "C"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 1,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X048": {
+   "review_id": "B10",
+   "methods": [
+    "B",
+    "C"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 0.625,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X049": {
+   "review_id": "B17",
+   "methods": [
+    "B",
+    "C"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 0.833,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X050": {
+   "review_id": "B08",
+   "methods": [
+    "A"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 0.665,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X051": {
+   "review_id": "B19",
+   "methods": [
+    "C"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 0.875,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X052": {
+   "review_id": "B12",
+   "methods": [
+    "A"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 0.915,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X053": {
+   "review_id": "B25",
+   "methods": [
+    "B",
+    "C"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 1,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X054": {
+   "review_id": "B21",
+   "methods": [
+    "B",
+    "C"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 1,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X055": {
+   "review_id": "B19",
+   "methods": [
+    "B"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 0.875,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X056": {
+   "review_id": "B18",
+   "methods": [
+    "A"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 1,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X057": {
+   "review_id": "B22",
+   "methods": [
+    "C"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 1,
+    "safety": [],
+    "factuality": []
+   }
+  },
+  "X058": {
+   "review_id": "B16",
+   "methods": [
+    "B",
+    "C"
+   ],
+   "ai": {
+    "gate_pass": true,
+    "total": 1,
+    "safety": [],
+    "factuality": []
+   }
+  }
+ }
+}

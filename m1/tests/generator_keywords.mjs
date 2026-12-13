@@ -1,0 +1,28 @@
+// 店舗のキーワード（分類つき）が、返信生成に反映されることの確認（生成器・品質検査の単体）。外部には接続しない。
+import { generateV2 } from '../server/generator_v2.mjs';
+import { analyzeReviewV2 } from '../server/analysis_v2.mjs';
+import { checkCandidate } from '../server/quality_check.mjs';
+const mk = (body, star, kw) => { const analysis = analyzeReviewV2({ body, star }); return { review: { body, star }, analysis, profile: { tone: 'polite', signoff: 'またのご来店をお待ちしております。', ng_words: [], keywords: kw }, facts: [], learning_items: [], cases: [] }; };
+const KW = { '地域': ['渋谷', '恵比寿'], '商品・メニュー': ['パスタ', 'ピザ'], '利用シーン': ['女子会'], '特徴・強み': ['個室あり'] };
+const praise = 'ランチのパスタがとても美味しかったです。スタッフの方も親切で、また来たいです。';
+const res = []; const rec = (n, ok, d = '') => { res.push(ok); console.log((ok ? '合格 ' : '不合格 ') + n + (ok ? '' : ' :: ' + d)); };
+const withK = generateV2(mk(praise, 5, KW), { useLearning: true, attempt: 0 });
+const noK = generateV2(mk(praise, 5, {}), { useLearning: true, attempt: 0 });
+const by = (g, a) => g.candidates.find(c => c.approach === a).body;
+rec('称賛：個別対応型に、地域のキーワードが入る（「パスタ」は返信にすでにあるので、重ねない）', /(渋谷|恵比寿)にお越しの際は、ぜひ(お立ち寄り|ピザをお楽しみ)ください。/.test(by(withK, 'specific')) && !/パスタをお楽しみください/.test(by(withK, 'specific')), by(withK, 'specific'));
+rec('称賛：商品が返信にないときは、地域と商品を添える', /渋谷にお越しの際は、ぜひピザをお楽しみください。/.test(by(generateV2(mk('スタッフの方が親切で、また来たいです。', 5, { '地域': ['渋谷'], '商品・メニュー': ['ピザ'] }), { useLearning: true, attempt: 0 }), 'specific')));
+rec('称賛：簡潔型には、入れない', !/渋谷|パスタをお楽しみ/.test(by(withK, 'concise').replace('パスタ', '')) || !/お楽しみください/.test(by(withK, 'concise')), by(withK, 'concise'));
+rec('キーワードがないときは、入らない', !/お楽しみください/.test(by(noK, 'specific')));
+const cmp = mk('料理の提供が遅く、スタッフの対応も悪かったです。', 2, KW);
+const gc = generateV2(cmp, { useLearning: true, attempt: 0 });
+rec('苦情には、入れない', gc.candidates.every(c => !/渋谷|ご利用ください|お楽しみください/.test(c.body)), JSON.stringify(gc.candidates.map(c => c.body)));
+const q = mk('どのメニューがおすすめですか？', 4, KW); const gq = generateV2(q, { useLearning: true, attempt: 0 });
+rec('質問には、入れない', gq.candidates.every(c => !/渋谷|お楽しみください/.test(c.body)));
+const ng = generateV2(mk(praise, 5, { '地域': ['渋谷'], '商品・メニュー': ['パスタ'] }), { useLearning: true, attempt: 0 });
+const ngx = generateV2({ ...mk(praise, 5, { '地域': ['渋谷'], '商品・メニュー': ['パスタ'] }), profile: { tone: 'polite', ng_words: ['お楽しみください'], keywords: { '地域': ['渋谷'], '商品・メニュー': ['パスタ'] } } }, { useLearning: true, attempt: 0 });
+rec('禁止語を含む文は、入れない', ngx.candidates.every(c => !c.body.includes('お楽しみください')));
+const c0 = mk(praise, 5, { '地域': ['渋谷'], '商品・メニュー': ['ピザ'] });
+const g0 = generateV2(c0, { useLearning: true, attempt: 0 });
+const chk = checkCandidate({ body: by(g0, 'specific'), review: c0.review, analysis: c0.analysis, profile: c0.profile, facts: [], learning_items: [], approach: 'specific' });
+rec('登録したキーワードは、品質検査で、事実性の不合格にならない', chk.factuality.pass, JSON.stringify(chk.factuality) + by(g0, 'specific'));
+console.log(`${res.filter(Boolean).length}/${res.length}`); process.exit(res.every(Boolean) ? 0 : 1);

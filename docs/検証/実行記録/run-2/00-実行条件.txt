@@ -1,0 +1,6 @@
+DDL: C:/Users/info/Dev/meo-kuchikomi-reply/docs/統合版v6-DDL案.sql  sha256=b0ee3bfce1f87d1649e4c4fec0bc7295dc0c2adf2a8e347d7b2c114c01539449
+DROP DATABASE
+CREATE DATABASE
+shim exit 0
+part1 exit 0 errors=0
+part2 exit 0 errors=2

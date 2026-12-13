@@ -1,0 +1,55 @@
+■ 結果の集計（グループ別）
+RLS（疑似） | 合格=13 不合格=3
+service_role | 合格=2 不合格=0
+ゲート | 合格=15 不合格=1
+システム処理 | 合格=20 不合格=0
+スタッフの分離 | 合格=12 不合格=0
+個人情報 | 合格=9 不合格=0
+候補3案 | 合格=6 不合格=0
+候補の選択 | 合格=12 不合格=0
+削除 | 合格=14 不合格=0
+削除と期限 | 合格=8 不合格=1
+匿名化 | 合格=7 不合格=0
+実行エラー | 合格=0 不合格=1
+復旧の監査 | 合格=2 不合格=1
+復旧手段 | 合格=20 不合格=0
+承認 | 合格=7 不合格=0
+承認の失効 | 合格=7 不合格=1
+投稿版＝承認版 | 合格=3 不合格=0
+担当割当の分離 | 合格=4 不合格=0
+本文なし | 合格=9 不合格=0
+権限昇格 | 合格=9 不合格=0
+権限（疑似） | 合格=9 不合格=0
+状態遷移 | 合格=3 不合格=0
+監査ログ | 合格=3 不合格=0
+能力ベース | 合格=6 不合格=0
+記録漏れの検出 | 合格=2 不合格=0
+設定値 | 合格=2 不合格=0
+追記専用 | 合格=7 不合格=0
+通知の保留 | 合格=7 不合格=0
+通知の分離 | 合格=15 不合格=0
+通知の整合 | 合格=9 不合格=0
+通知の移行 | 合格=5 不合格=0
+運用開始 | 合格=0 不合格=1
+間接的な迂回 | 合格=10 不合格=0
+関数の権限 | 合格=14 不合格=1
+顧客の分離 | 合格=6 不合格=0
+顧客の分離（削除） | 合格=1 不合格=0
+顧客間の漏えい | 合格=12 不合格=0
+■ 合計：合格=290 不合格=10 計=300
+■ 不合格の一覧
+RLS（疑似） | 操作者は、スタッフ表で自分のみ（1件） | 件数=5（期待=1）
+RLS（疑似） | 顧客Aの品質責任者：スタッフ表で全員が見える（7件。設計の確認事項） | 件数=5（期待=7）
+RLS（疑似） | 全表でRLSが有効（134表） | 偽/NULL
+承認の失効 | 記録漏れの検出ビュー v_system_action_gaps が 0件（既知：移行前のシステム処理が残るため、0件にならない。28章） | 偽/NULL
+関数の権限 | 内部の SECURITY DEFINER 関数（29）は、すべて service_role のみ実行可能 | 偽/NULL
+ゲート | 閉鎖中は、設定値・スタッフの表も読めない | 0
+0
+復旧の監査 | 復旧操作（照合・閉鎖・検証・開放の拒否・完了・開放）が、すべて監査の表に記録されている | check_journal:journal_unreadable, verify_journal:chain_valid, finish_reapply:complete, open_gate:opened
+削除と期限 | policy_settings の backup.retention_days（7）が設定されていても、期限の計算には使われない（確認記録のみ） | unconfirmed|null|null
+運用開始 | 運用開始の宣言ができる（前提：管理者2名・主管理者・品質責任者2名・バックアップ確認記録・保持方針） | psql:C:/Users/info/pgverify/work/_h30.sql:2: ERROR:  record "old" has no field "client_id"
+CONTEXT:  SQL statement "select distinct cl.id from clients cl
+    where cl.data_mode = 'production' and (
+         (tg_table_name = 'staff_assignments' and cl.id = coalesce(old.client_i
+実行エラー | 試験の実行が、途中で、例外で終了した | psql:C:/Users/info/pgverify/work/_h30.sql:4: ERROR:  duplicate key value violates unique constraint "reviews_pkey"
+DETAIL:  Key (id)=(aaaaaaaa-0000-0000-0000-ff0101000000) already exists.

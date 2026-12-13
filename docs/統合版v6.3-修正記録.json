@@ -1,0 +1,135 @@
+{
+ "input": "統合版v6.2-DDL案.sql",
+ "inputSha256": "e8a42a829b3f9b758c22427521a19c07c3345dde196ab3ba2a4535b86d549971",
+ "output": "統合版v6.3-DDL案.sql",
+ "outputSha256": "441f92d7054f615869ebd46d3001716971581803e08876a9dec4148b1ad0ad99",
+ "gateTables": 137,
+ "records": [
+  {
+   "id": "H1a",
+   "kind": "関数の置き換え",
+   "target": "app_role",
+   "what": "app_role：再適用待ちの間は NULL"
+  },
+  {
+   "id": "H1b",
+   "kind": "関数の置き換え",
+   "target": "app_can_access",
+   "what": "app_can_access：再適用待ちの間は偽"
+  },
+  {
+   "id": "H1c",
+   "kind": "関数の置き換え",
+   "target": "has_cap",
+   "what": "has_cap：再適用待ちの間は偽"
+  },
+  {
+   "id": "H1d",
+   "kind": "関数への確認の追加",
+   "target": "begin_ai_call",
+   "what": "begin_ai_call：再適用待ちの間は、AIの呼び出しを拒否"
+  },
+  {
+   "id": "H1e",
+   "kind": "関数への確認の追加",
+   "target": "create_post_attempt",
+   "what": "create_post_attempt：再適用待ちの間は、投稿の開始を拒否"
+  },
+  {
+   "id": "H1f",
+   "kind": "関数への確認の追加",
+   "target": "store_content",
+   "what": "store_content：再適用待ちの間は、保管庫への書き込みを拒否"
+  },
+  {
+   "id": "H2a",
+   "kind": "関数の部分修正",
+   "target": "open_incident",
+   "what": "通知に、事案の顧客（client_id）と scope=client を設定"
+  },
+  {
+   "id": "H3",
+   "kind": "関数の置き換え",
+   "target": "execute_erasure",
+   "what": "execute_erasure：受領の確認、期限の計算（確認記録）、未確認の記録、ゲート、システム処理の記録。削除の本体は erasure_apply に分離"
+  },
+  {
+   "id": "H4",
+   "kind": "通知の表",
+   "target": "notification_outbox",
+   "what": "client_id・scope・制約・トリガー・ポリシー。移行関数（参照先から一意に決まるもののみ）、保留の表"
+  },
+  {
+   "id": "H5",
+   "kind": "表の変更",
+   "target": "erasure_ledger",
+   "what": "期限・実行者を NULL 可、実行の経路・バックアップの状態・確認記録を追加"
+  },
+  {
+   "id": "H6",
+   "kind": "新設",
+   "target": "erasure_journal_receipts ほか",
+   "what": "記録簿の受領、指紋、準備・状態・受領の記録の関数"
+  },
+  {
+   "id": "H7",
+   "kind": "新設",
+   "target": "erasure_apply",
+   "what": "削除の本体を分離（execute_erasure と再適用が共用）"
+  },
+  {
+   "id": "H8",
+   "kind": "新設",
+   "target": "app_gate",
+   "what": "ゲートの状態（1行）。閉鎖中は、閲覧・書き込みを止める"
+  },
+  {
+   "id": "H9",
+   "kind": "新設",
+   "target": "recovery_audit_log",
+   "what": "復旧操作の監査（追記専用）"
+  },
+  {
+   "id": "H10",
+   "kind": "新設",
+   "target": "recovery_* 関数",
+   "what": "復旧用の関数（recovery_operator のみ）。記録簿の連鎖の検証・再適用・完了の確認・ゲートの開閉"
+  },
+  {
+   "id": "H11",
+   "kind": "追記専用・RLS",
+   "target": "新設の表",
+   "what": "追記専用・監査・読み取りのポリシー"
+  },
+  {
+   "id": "H12",
+   "kind": "ポリシーの追加",
+   "target": "全137表",
+   "what": "ゲートの制限的ポリシー（閉鎖中は、閲覧・書き込みを止める）"
+  },
+  {
+   "id": "H14",
+   "kind": "トリガー",
+   "target": "notification_outbox",
+   "what": "追記専用の保護を外し（sent_at の更新ができない矛盾の解消）、削除のみ禁止。宛先・顧客・種類の変更は check_notification が拒否"
+  },
+  {
+   "id": "H13b",
+   "kind": "権限",
+   "target": "新設の3表",
+   "what": "authenticated に読み取り権限（ポリシーで絞る）"
+  },
+  {
+   "id": "H13",
+   "kind": "権限",
+   "target": "関数の実行権限",
+   "what": "利用者8関数・内部は service_role・recovery_* は recovery_operator のみ"
+  },
+  {
+   "id": "H15",
+   "kind": "関数の置き換え",
+   "target": "check_client_lead_floor",
+   "what": "staff 表の更新で old.client_id を参照して失敗する不具合（jsonb経由に変更）"
+  }
+ ]
+}

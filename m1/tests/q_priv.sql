@@ -1,0 +1,4 @@
+select 'exec: ' || routine_name || ' -> ' || string_agg(distinct grantee, ',') from information_schema.routine_privileges where routine_schema = 'public' and grantee in ('PUBLIC','anon','authenticated','service_role','m1_app') and routine_name not like 'rpc\_%' group by routine_name order by 1;
+select 'tables writable by app roles: ' || count(*) from information_schema.role_table_grants where grantee in ('authenticated','anon','service_role','m1_app') and table_schema='public' and privilege_type in ('INSERT','UPDATE','DELETE','TRUNCATE');
+select 'm1_login visible to: ' || coalesce(string_agg(distinct grantee, ','), 'none') from information_schema.role_table_grants where table_name = 'm1_login' and table_schema = 'public' and grantee not in ('postgres','app_owner');
+select 'm1_app attrs: super=' || rolsuper || ' bypassrls=' || rolbypassrls || ' createrole=' || rolcreaterole || ' inherit=' || rolinherit from pg_roles where rolname = 'm1_app';

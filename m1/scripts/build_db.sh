@@ -1,0 +1,16 @@
+#!/bin/bash
+# M1専用クラスターに、DBを新規作成する（既存のDBには触れない）。使い方：build_db.sh <DB名(m1_で始まる)> [verify]
+#  工程A（db/a_auth.sql）は、そのまま流用（無断で作り直さない）。M1の追加（m1/db/10,20,30）を、その上に適用する。
+set -e
+source "$(dirname "$0")/env.sh"
+DB="$1"; case "$DB" in m1_*) ;; *) echo "DB名は m1_ で始まること"; exit 2;; esac
+psqlm1 -d postgres -q -c "drop database if exists $DB" -c "create database $DB encoding 'UTF8' template template0"
+psqlm1 -d $DB -q -f "$REPO/db/tests/env_stub.sql"
+[ "$2" = "verify" ] && psqlm1 -d $DB -q -f "$REPO/db/tests/verify_helpers.sql"
+psqlm1 -d $DB -q -f "$REPO/db/a_auth.sql"
+for f in 10_tables 20_helpers_triggers 30_rpc 40_access 50_auto_normal 60_self_approval 70_post_learning 80_reject_learning 90_keywords; do psqlm1 -d $DB -q -f "$REPO/m1/db/$f.sql"; done
+# アプリ用の接続ロール（ログイン可。利用者ロール authenticated に SET ROLE して操作する。スーパーユーザー・RLS迂回なし）
+APPPASS="$(cat C:/Users/info/m1dev/apppass.txt 2>/dev/null || (head -c 18 /dev/urandom | base64 | tr -d '/+=' | tee C:/Users/info/m1dev/apppass.txt))"
+psqlm1 -d $DB -q -c "do \$\$ begin if not exists (select 1 from pg_roles where rolname='m1_app') then create role m1_app login nosuperuser nocreatedb nocreaterole noinherit nobypassrls; end if; end \$\$" -c "alter role m1_app password '$APPPASS'"
+psqlm1 -d $DB -q -c "grant authenticated to m1_app" -c "grant usage on schema public to m1_app" -c "grant execute on function m1_login_lookup(text) to m1_app" -c "grant execute on function m1_resolve_url(text), m1_resolve_code(text), m1_staff_in_client(uuid, uuid), m1_session_valid(uuid, uuid, uuid), m1_record_access(uuid, uuid, text) to m1_app"
+echo "built $DB"

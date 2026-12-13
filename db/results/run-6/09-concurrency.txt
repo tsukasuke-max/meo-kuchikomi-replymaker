@@ -1,0 +1,5 @@
+開始時の有効な管理者数: 2
+セッション1: BEGIN UPDATE 1  COMMIT 
+セッション2: BEGIN ERROR:  cannot remove the last active admin CONTEXT:  PL/pgSQL function admin_floor() line 9 at RAISE 
+終了時の有効な管理者数: 1
+判定: 合格（管理者が0名にならない）

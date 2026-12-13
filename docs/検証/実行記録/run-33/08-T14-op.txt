@@ -1,0 +1,21 @@
+--- フェーズ op（運用開始の宣言の後）
+合格 運用開始の宣言ができる（前提：管理者2名・主管理者・品質責任者2名・バックアップ確認記録・保持方針）
+合格 受領（記録簿への永続化の確認）がなければ、削除を実行しない（宣言後）
+合格 拒否された場合、DBは変更されない（本文が有効のまま・実施記録なし）
+合格 対象の指紋が、現在の対象と一致しない受領は、記録できない（すり替えの防止）
+合格 受領の後に、対象が変わった場合は、指紋の不一致で、削除を拒否
+合格 （拒否後）DBは未変更
+合格 取り消し（aborted）された要請は、実行できない
+不合格 試験の実行が、途中で、例外で終了した ｜ q2 is not defined
+ReferenceError: q2 is not defined
+    at op (C:\Users\info\Dev\meo-kuchikomi-reply\docs\検証\T14-ゲート・復旧・削除記録の先行永続化.cjs:166:45)
+    at Object.<anonymous> (C:\Users\info\Dev\meo-kuchikomi-reply\docs\検証\T14-ゲート・復旧・削除記録の先行永続化.cjs:303:34)
+    at Module._compile (node:internal/modules/cjs/loader:1968:14)
+    at Object..js (node:internal/modules/cjs/loader:2108:10)
+    at Module.load (node:internal/modules/cjs/loader:1690:32)
+    at Module._load (node:internal/modules/cjs/loader:1480:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:171:5)
+    at node:internal/main/run_main_module:33:47
+
+[T14 op] 合格=7 不合格=1

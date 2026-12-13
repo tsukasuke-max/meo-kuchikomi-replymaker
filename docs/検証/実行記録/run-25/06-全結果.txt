@@ -1,0 +1,211 @@
+001 | 合格 | RLS（疑似） | 管理者（全顧客）：口コミ=1 | 件数=1（期待=1）
+002 | 合格 | RLS（疑似） | 管理者（全顧客）：顧客=2 | 件数=2（期待=2）
+003 | 合格 | RLS（疑似） | 顧客Aの品質責任者：口コミ=1 | 件数=1（期待=1）
+004 | 合格 | RLS（疑似） | 顧客Aの品質責任者：店舗=1（自分の顧客のみ） | 件数=1（期待=1）
+005 | 合格 | RLS（疑似） | 顧客Aの品質責任者：顧客=1 | 件数=1（期待=1）
+006 | 合格 | RLS（疑似） | 顧客Bの操作者：顧客Aの口コミは見えない（0件） | 件数=0（期待=0）
+007 | 合格 | RLS（疑似） | 顧客Bの操作者：店舗=1（自分の顧客のみ） | 件数=1（期待=1）
+008 | 合格 | RLS（疑似） | 顧客Bの操作者：返信の下書き=0（顧客Aのものは見えない） | 件数=0（期待=0）
+009 | 合格 | RLS（疑似） | 顧客Bの操作者：保管庫の本文=0（顧客Aのものは見えない） | 件数=0（期待=0）
+010 | 合格 | RLS（疑似） | 顧客Aの操作者：保管庫の本文（口コミ本文）を読める範囲 | 件数=1（期待=1）
+011 | 不合格 | RLS（疑似） | 操作者は、スタッフ表で自分のみ（1件） | 件数=5（期待=1）
+012 | 不合格 | RLS（疑似） | 顧客Aの品質責任者：スタッフ表で全員が見える（7件。設計の確認事項） | 件数=5（期待=7）
+013 | 合格 | RLS（疑似） | 未ログイン（uid なし）の authenticated：何も見えない（口コミ=0） | 件数=0（期待=0）
+014 | 合格 | 権限（疑似） | anon：読み取り不可 | permission denied for table reviews
+015 | 合格 | 権限（疑似） | authenticated：口コミの追加を拒否 | permission denied for table reviews
+016 | 合格 | 権限（疑似） | authenticated：店舗の更新を拒否 | permission denied for table stores
+017 | 合格 | 権限（疑似） | authenticated：顧客の行の削除を拒否 | permission denied for table clients
+018 | 合格 | 権限（疑似） | authenticated：追記専用の表への追加も拒否 | permission denied for table system_action_log
+019 | 合格 | 権限（疑似） | anon：関数の実行を拒否（F6） | permission denied for function app_role
+020 | 合格 | 権限（疑似） | anon／authenticated に、書き込み権限のある表が0件 | true
+021 | 合格 | 権限（疑似） | anon に、読み取り権限のある表が0件 | true
+022 | 合格 | 権限（疑似） | anon に、実行権限のある関数が0件（拡張を含む） | true
+023 | 合格 | RLS（疑似） | 全表でRLSが有効（134表） | true
+024 | 合格 | RLS（疑似） | RLS有効の全表に、読み取りのポリシーがある | true
+025 | 合格 | RLS（疑似） | 全ビューが security_invoker（RLSを迂回しない） | true
+026 | 合格 | 追記専用 | vault_registry の更新を拒否 | UPDATE on vault_registry is not allowed (append-only)
+027 | 合格 | 追記専用 | vault_registry の行の削除を拒否 | DELETE on vault_registry is not allowed (append-only)
+028 | 合格 | 追記専用 | vault_registry の全消去を拒否 | TRUNCATE on vault_registry is not allowed (append-only)
+029 | 合格 | 追記専用 | generation_judgments の更新を拒否 | UPDATE on generation_judgments is not allowed (append-only)
+030 | 合格 | 追記専用 | generation_judgments の行の削除を拒否 | DELETE on generation_judgments is not allowed (append-only)
+031 | 合格 | 個人情報 | 承認の理由に日本語の文章を入れられない（コード形式） | new row for relation "approvals" violates check constraint "chk_approval_reason_code"
+032 | 合格 | 個人情報 | 状態履歴の理由に日本語の文章を入れられない | new row for relation "draft_status_events" violates check constraint "chk_draft_status_events_reason_code"
+033 | 合格 | 個人情報 | jsonb_refs_only：参照IDのみ許可（真） | true
+034 | 合格 | 個人情報 | jsonb_refs_only：文章を含む値を拒否 | true
+035 | 合格 | 個人情報 | jsonb_refs_only：入れ子の文章も拒否 | true
+036 | 合格 | 個人情報 | is_reason_code：英小文字のコードは真 | true
+037 | 合格 | 個人情報 | is_reason_code：日本語は偽 | true
+038 | 合格 | 個人情報 | vault_registry_gaps：保管庫を参照する列の登録漏れが0件 | true
+039 | 合格 | 個人情報 | vault_registry：登録 47件 | true
+040 | 合格 | 本文なし | API取り込みで「本文なし」を作れない（chk_none_by_staff） | new row for relation "review_revisions" violates check constraint "chk_none_by_staff"
+041 | 合格 | 本文なし | 本文未取得は、理由なしでは作れない（chk_body_state） | new row for relation "review_revisions" violates check constraint "chk_body_state"
+042 | 合格 | 本文なし | APIの本文項目が空：本文未取得（api_field_absent）として保存できる | OK
+043 | 合格 | 本文なし | スタッフが手動で記録しても、確認の記録がなければ、コミットできない（遅延制約） | body_state none requires a confirmation record (use not_fetched if the body has not been confirmed)
+044 | 合格 | 候補3案 | 候補が2案では、コミットできない（遅延制約） | a candidate set must contain exactly 3 candidates (found 2)
+045 | 合格 | 候補3案 | candidate_count が3以外（2）は保存できない | new row for relation "reply_candidate_sets" violates check constraint "reply_candidate_sets_candidate_count_check"
+046 | 合格 | 候補3案 | facts_snapshot に文章を入れられない（参照のみ） | new row for relation "reply_candidate_sets" violates check constraint "chk_sets_snapshot_refs"
+047 | 合格 | 候補3案 | 候補3案を、1つのまとまりとして保存できる | OK
+048 | 合格 | 候補3案 | 候補が500文字を超える場合は保存できない | candidate exceeds 500 characters (codepoints without whitespace: 501)
+049 | 合格 | 候補3案 | 候補の番号（案番号）の重複を拒否 | duplicate key value violates unique constraint "reply_candidates_set_id_candidate_no_key"
+050 | 合格 | 追記専用 | 候補の更新を拒否 | UPDATE on reply_candidates is not allowed (append-only)
+051 | 合格 | 候補の選択 | 候補由来の版は、選択の事象がなければ、コミットできない（遅延制約） | a version derived from a candidate requires a selection event
+052 | 合格 | 候補の選択 | 管理者は、候補を選択できない（select_reply_candidate は、操作者・品質責任者のみ） | not allowed
+053 | 合格 | 候補の選択 | 他の顧客の操作者は、候補を選択できない | not allowed
+054 | 合格 | 候補の選択 | 操作者Aが、候補1を選択できる（最初の版と、選択の事象） | OK
+055 | 合格 | 候補の選択 | 選択中に、別の候補を選択できない（先に解除が必要） | release the current selection before selecting again
+056 | 合格 | 候補の選択 | 事象の連番は、次の番号のみ（欠番を拒否） | seq must be the next number
+057 | 合格 | 候補の選択 | 選択を解除できる（理由コードつき。履歴に残る） | OK
+058 | 合格 | 候補の選択 | 解除済みの版の上に、手動の修正を重ねられない（選び直しが先） | the latest version was released: select a candidate again before editing
+059 | 合格 | 候補の選択 | 解除した版に、同じ事象を二重に解除できない | only the current selection can be released
+060 | 合格 | 候補の選択 | 品質責任者A1が、別の候補（候補3）を選び直せる（選び直しの回数の上限なし） | OK
+061 | 合格 | 候補の選択 | 選択・解除の履歴が、すべて残っている（3件：選択→解除→選択） | true
+062 | 合格 | 候補の選択 | 未選択の候補（候補2）は、返信版（承認・投稿の対象）になっていない | true
+063 | 合格 | 状態遷移 | 操作者が、検査へ提出できる（drafted → inspecting） | OK
+064 | 合格 | 状態遷移 | 操作者が、検査合格への遷移（inspecting → awaiting_approval）を、直接はできない（システムのみ） | transition inspecting -> awaiting_approval is not allowed for operator
+065 | 合格 | 状態遷移 | システム処理として、検査合格後に awaiting_approval へ遷移できる | OK
+066 | 合格 | 承認 | 選択した品質責任者本人は、承認できない（自己承認の禁止） | self-approval is not allowed
+067 | 合格 | 承認 | 操作者は、承認できない（品質責任者のみ） | quality lead only (admins do not approve replies)
+068 | 合格 | 承認 | 管理者は、承認できない（管理者は返信を承認しない） | quality lead only (admins do not approve replies)
+069 | 合格 | 承認 | 解除済みの版（版1）は、承認できない（最新版でもない） | only the latest version can be approved
+070 | 合格 | 承認 | 承認の理由に、日本語の文章を入れられない（差し戻し） | new row for relation "approvals" violates check constraint "chk_approval_reason_code"
+071 | 合格 | 承認 | 別の品質責任者A2は、承認できる（最新版・検査合格・関与者でない） | OK
+072 | 合格 | 承認 | 承認により、返信の状態が approved になる（システム処理） | true
+073 | 合格 | 追記専用 | 承認の更新を拒否 | UPDATE on approvals is not allowed (append-only)
+074 | 合格 | 投稿版＝承認版 | 承認と異なる版（版1）での投稿の記録を、DBの外部キーが拒否（トリガーを無効化しても拒否される） | insert or update on table "post_attempts" violates foreign key constraint "fk_post_approval_match"
+075 | 合格 | 投稿版＝承認版 | 承認された版でも、ダイジェストが異なる投稿の記録を、DBの外部キーが拒否（トリガーを無効化しても拒否される） | insert or update on table "post_attempts" violates foreign key constraint "fk_post_digest_match"
+076 | 合格 | 投稿版＝承認版 | 承認された版・正しいダイジェストでの投稿の記録は作れる | OK
+077 | 合格 | 承認の失効 | 承認後に、手動の修正（新しい版）を追加できる | OK
+078 | 合格 | 承認の失効 | 以前の承認が、失効として記録される（承認の履歴は残る） | true
+079 | 合格 | 承認の失効 | 返信の状態が、再確認待ち（needs_recheck）に戻る（システム処理） | true
+080 | 合格 | 承認の失効 | approval_is_valid：以前の承認は無効 | true
+081 | 合格 | 承認の失効 | 失効した承認では、新しい投稿の記録を作れない | approval is no longer valid (a newer version exists): re-approval is required
+082 | 合格 | 承認の失効 | システム処理が、system_action_log に記録される | true
+083 | 合格 | 承認の失効 | システム処理による状態履歴に、実行主体（system）と記録への参照がある | true
+084 | 不合格 | 承認の失効 | 記録漏れの検出ビュー v_system_action_gaps が 0件（既知：移行前のシステム処理が残るため、0件にならない。28章） | 偽/NULL
+085 | 合格 | 本文なし | スタッフが元データ（管理画面）を確認して、本文なしを確定できる（版と確認を同一トランザクションで） | OK
+086 | 合格 | 本文なし | 別のスタッフは、他のスタッフが記録した版の「本文なし」を確認できない | the confirmer must be the staff who recorded the revision
+087 | 合格 | 本文なし | 確認の根拠が「元データの確認」以外の値は拒否 | new row for relation "review_body_confirmations" violates check constraint "review_body_confirmations_basis_check"
+088 | 合格 | 本文なし | body_state_conditions：本文なしは生成する／本文未取得は生成しない | true
+089 | 合格 | 本文なし | 本文未取得の口コミでは、候補（3案）の作成を拒否（生成しない） | review body is not fetched (body_state=not_fetched); confirm the review first
+090 | 合格 | 匿名化 | 再特定リスクの検査（二者確認・リスク low・チェックリスト）を記録できる | OK
+091 | 合格 | 匿名化 | リスクが low でない検査は記録できない | new row for relation "anonymization_reviews" violates check constraint "chk_low_risk"
+092 | 合格 | 匿名化 | チェックリストが不完全な検査は記録できない | new row for relation "anonymization_reviews" violates check constraint "chk_checklist"
+093 | 合格 | 匿名化 | 作成者と確認者が同じ検査は記録できない（二者） | new row for relation "anonymization_reviews" violates check constraint "chk_two_person"
+094 | 合格 | 匿名化 | 口コミ本文以外（返信の本文）の匿名化文は作れない | anonymized text is allowed only for review_body (other details are erased)
+095 | 合格 | 匿名化 | 再特定リスクの検査への参照がない匿名化文は作れない | preparer and reviewer must match the anonymization review
+096 | 合格 | 匿名化 | 口コミ本文の匿名化文は、再特定リスクの検査つきで作れる | OK
+097 | 合格 | 削除 | collect_blob_ids：口コミ本文（review_body）を収集できる | true
+098 | 合格 | 削除 | collect_blob_ids：返信（reply_body）を、候補・版・修正から集める（重複を除いて4件：候補3＋修正後の1） | true
+099 | 合格 | 削除 | collect_blob_ids：口コミ本文（review_body）を集める（1件以上） | true
+100 | 合格 | 削除 | 別の管理者が、削除要請を承認できる | OK
+101 | 合格 | 削除 | 品質責任者は、削除を実行できない（管理者のみ） | admin only
+102 | 合格 | 削除 | 承認した本人は、実行できない（承認者と実行者は別） | needs approval by another admin
+103 | 合格 | 削除 | 承認者と別の管理者が、匿名化（review_and_derived）を実行できる | OK
+104 | 合格 | 削除 | 匿名化：口コミ本文は、匿名化文に置き換わっている（status＝anonymized、鍵は破棄） | true
+105 | 合格 | 削除 | 匿名化：返信（候補・版・修正）の本文は、消去されている（匿名化文を作らない） | true
+106 | 合格 | 削除 | 匿名化：本文を持つ行（active）が、残っていない（口コミ・返信とも） | true
+107 | 合格 | 削除 | 削除の実施記録（erasure_ledger）に、消去した件数（返信の本文4件）と匿名化した件数（口コミ本文1件）が、正しく記録される | true
+108 | 合格 | 削除 | 削除の実施記録（erasure_ledger）が、件数のみで残る | true
+109 | 合格 | 削除 | 削除後も、行（ID・日時・ダイジェスト）は残る（業務・承認履歴を失わない） | true
+110 | 合格 | 削除 | 実行済みの削除要請は、再実行できない | closed
+111 | 合格 | 顧客の分離 | 顧客Aの口コミに、顧客Bの店舗を指定できない（stores の複合外部キー） | insert or update on table "reviews" violates foreign key constraint "reviews_store_id_client_id_fkey"
+112 | 合格 | 顧客の分離 | 顧客Bの返信の下書きに、顧客Aの口コミを指定できない | insert or update on table "reply_drafts" violates foreign key constraint "reply_drafts_review_id_client_id_fkey"
+113 | 合格 | 顧客の分離 | 顧客Bの承認で、顧客Aの返信版を指定できない（トリガーを無効化しても、外部キーが拒否） | insert or update on table "approvals" violates foreign key constraint "approvals_draft_id_client_id_fkey"
+114 | 合格 | 顧客の分離 | 顧客Bの投稿の記録が、顧客Aの返信版を参照できない | insert or update on table "post_attempts" violates foreign key constraint "post_attempts_draft_id_client_id_fkey"
+115 | 合格 | 顧客の分離 | 顧客Bの候補が、顧客Aの候補のまとまりを参照できない（外部キー。別のまとまりを用意して検証） | insert or update on table "reply_candidates" violates foreign key constraint "reply_candidates_set_id_client_id_fkey"
+116 | 合格 | 顧客の分離 | 保管庫の本文は、他の顧客の行から参照できない（顧客Aの候補が、顧客Bの本文を参照。外部キー） | insert or update on table "reply_candidates" violates foreign key constraint "reply_candidates_body_content_id_client_id_fkey"
+117 | 合格 | スタッフの分離 | 顧客Aの品質責任者：顧客Bのスタッフ（操作者B・品質責任者B）は見えない | 件数=0（期待=0）
+118 | 合格 | スタッフの分離 | 顧客Aの品質責任者：見えるのは、本人・同じ顧客の同僚2人・管理者2人の5人 | 件数=5（期待=5）
+119 | 合格 | スタッフの分離 | 顧客Aの操作者：顧客Bのスタッフは見えない | 件数=0（期待=0）
+120 | 合格 | スタッフの分離 | 顧客Bの操作者：顧客Aの操作者・品質責任者は見えない（管理者は見える） | 件数=0（期待=0）
+121 | 合格 | スタッフの分離 | 例外①：管理者（2人）は、全スタッフから見える（連絡先） | 件数=2（期待=2）
+122 | 合格 | スタッフの分離 | 管理者は、全スタッフ（7人）を読める | 件数=7（期待=7）
+123 | 合格 | スタッフの分離 | person_ref（内部の識別子）は、利用者には読めない（品質責任者） | permission denied for table staff
+124 | 合格 | スタッフの分離 | person_ref は、管理者にも API からは読めない（service_role のみ） | permission denied for table staff
+125 | 合格 | 担当割当の分離 | 顧客Aの品質責任者：割当は顧客Aの3件のみ | 件数=3（期待=3）
+126 | 合格 | 担当割当の分離 | 顧客Aの品質責任者：顧客Bの割当は見えない | 件数=0（期待=0）
+127 | 合格 | 担当割当の分離 | 顧客Bの操作者：割当は顧客Bの2件のみ | 件数=2（期待=2）
+128 | 合格 | 担当割当の分離 | 管理者：全ての割当（5件） | 件数=5（期待=5）
+129 | 合格 | スタッフの分離 | 顧客Aの品質責任者：顧客Bのスタッフの不在の登録は見えない | 件数=0（期待=0）
+130 | 合格 | スタッフの分離 | 顧客Bの品質責任者（本人）：自分の不在の登録は見える | 件数=1（期待=1）
+131 | 合格 | スタッフの分離 | v_lead_coverage：顧客Aの品質責任者には、顧客Aの行のみ | 件数=1（期待=1）
+132 | 合格 | スタッフの分離 | v_lead_coverage：顧客Aの割当済みの品質責任者は2人と表示（分離で減らない） | 件数=1（期待=1）
+133 | 合格 | 関数の権限 | authenticated が実行できる関数は、指定の8関数（9署名）のみ | true
+134 | 合格 | 関数の権限 | 内部の SECURITY DEFINER 関数（29）は、すべて service_role のみ実行可能 | true
+135 | 合格 | 関数の権限 | 許可した8関数は、すべて書き込みのできない関数（STABLE／IMMUTABLE） | true
+136 | 合格 | 関数の権限 | anon が実行できる関数は0件 | true
+137 | 合格 | 関数の権限 | 利用者は store_content を呼べない（任意の顧客の保管庫への書き込みの防止） | permission denied for function store_content
+138 | 合格 | 関数の権限 | 利用者は begin_ai_call を呼べない | permission denied for function begin_ai_call
+139 | 合格 | 関数の権限 | 利用者は collect_blob_ids を呼べない（他の顧客の保管庫IDの列挙の防止） | permission denied for function collect_blob_ids
+140 | 合格 | 関数の権限 | 利用者は record_system_action を呼べない（監査記録の偽造の防止） | permission denied for function record_system_action
+141 | 合格 | 関数の権限 | 利用者は execute_erasure を呼べない（管理者でも API からは不可） | permission denied for function execute_erasure
+142 | 合格 | 関数の権限 | 利用者は finalize_regression_run を呼べない | permission denied for function finalize_regression_run
+143 | 合格 | 関数の権限 | 利用者は open_incident を呼べない（事案の偽造の防止） | permission denied for function open_incident
+144 | 合格 | 関数の権限 | has_cap：操作者は edit_reply を持つ（呼び出し可能） | 件数=1（期待=1）
+145 | 合格 | 関数の権限 | business_minutes：利用者が呼べる | 件数=1（期待=1）
+146 | 合格 | 関数の権限 | 全ビュー（14）を、利用者（管理者）がエラーなく参照できる（関数の権限の不足がない） | OK
+147 | 合格 | 関数の権限 | 全ビューを、操作者もエラーなく参照できる | OK
+148 | 合格 | 間接的な迂回 | reply_participants：顧客Bの操作者は、顧客Aの返信の関与者を取得できない（0件） | 件数=0（期待=0）
+149 | 合格 | 間接的な迂回 | reply_participants：顧客Aの操作者は、自分の顧客の返信の関与者を取得できる（2人） | 件数=2（期待=2）
+150 | 合格 | 間接的な迂回 | current_case_class：顧客Bの操作者には、顧客Aの返信の区分を返さない（NULL） | 件数=1（期待=1）
+151 | 合格 | 間接的な迂回 | current_case_class：顧客Aの操作者には、区分（normal）を返す | 件数=1（期待=1）
+152 | 合格 | 間接的な迂回 | is_available：顧客Aの品質責任者には、顧客Bのスタッフの不在を返さない（NULL） | 件数=1（期待=1）
+153 | 合格 | 間接的な迂回 | is_available：顧客Bの操作者には、同じ顧客の同僚の不在（不在中＝偽）を返す | 件数=1（期待=1）
+154 | 合格 | 間接的な迂回 | policy：操作者は、閲覧権限のない設定値（SLA以外）を読めない（NULL） | 件数=1（期待=1）
+155 | 合格 | 間接的な迂回 | policy：操作者も、SLAの設定値は読める（承認キューの表示に必要） | 件数=1（期待=1）
+156 | 合格 | 間接的な迂回 | policy：品質責任者（閲覧権限あり）は、設定値を読める | 件数=1（期待=1）
+157 | 合格 | 間接的な迂回 | app_can_access：顧客Bの操作者は、顧客Aへのアクセスが偽（自分のことのみ分かる） | 件数=1（期待=1）
+158 | 合格 | 顧客間の漏えい | 顧客Aの品質責任者から、顧客Bの行が見えない（client_id を持つ全ての表） | 走査した表=68、他の顧客の行が実在する表=10
+159 | 合格 | 顧客間の漏えい | 顧客Aの操作者から、顧客Bの行が見えない（全ての表） | 走査した表=68、他の顧客の行が実在する表=10
+160 | 合格 | 顧客間の漏えい | 顧客Bの操作者から、顧客Aの行が見えない（全ての表） | 走査した表=68、他の顧客の行が実在する表=20
+161 | 合格 | 顧客間の漏えい | 顧客Bの品質責任者から、顧客Aの行が見えない（全ての表） | 走査した表=68、他の顧客の行が実在する表=20
+162 | 合格 | 顧客間の漏えい | （前提）事案の記録は、顧客A・顧客Bに1件ずつ実在する | true
+163 | 合格 | 顧客間の漏えい | 事案の記録（incident_events）：顧客Aの品質責任者に見えるのは、顧客Aの1件のみ（漏えいがあれば2件） | 件数=1（期待=1）
+164 | 合格 | 顧客間の漏えい | 事案の記録：顧客Aの品質責任者は、顧客Aの事案の記録を読める（1件以上） | 件数=1（期待=1）
+165 | 合格 | 顧客間の漏えい | 事案の関連（incident_links）：顧客Bの品質責任者に見えるのは、顧客Bの1件のみ（漏えいがあれば2件） | 件数=1（期待=1）
+166 | 合格 | 顧客間の漏えい | 事案の通知以外の子表：notification_outbox を除く子表の代表として、品質責任者確認の案件（顧客Bの品質責任者には顧客Aの案件が見えない） | 件数=0（期待=0）
+167 | 合格 | 顧客間の漏えい | v_approval_queue・v_lead_coverage：顧客Bの品質責任者には、顧客Aの行がない | 件数=0（期待=0）
+168 | 合格 | 顧客間の漏えい | 保管庫の本文：顧客Bの操作者は、顧客Aの本文を読めない | 件数=0（期待=0）
+169 | 不合格 | 顧客間の漏えい | 通知（notification_outbox）：顧客Bの品質責任者に、顧客Aの事案の通知が見えない | 件数=1（期待=0）
+170 | 合格 | 権限昇格 | 顧客Bの品質責任者は、顧客Aの返信を承認できない | not allowed for this client
+171 | 合格 | 権限昇格 | 顧客Bの品質責任者は、顧客Aの返信を差し戻せない | not allowed for this client
+172 | 合格 | 権限昇格 | 顧客Bの品質責任者は、顧客Aの口コミの案件区分を変更できない | not allowed for this client
+173 | 合格 | 権限昇格 | 顧客Bの品質責任者は、顧客Aの返信の判定を追加できない | not allowed for this client
+174 | 合格 | 権限昇格 | 顧客Bの品質責任者は、顧客Aのスタッフの不在を登録できない | not allowed for this staff
+175 | 合格 | 権限昇格 | 顧客Bの操作者は、顧客Aの口コミの「本文なし」を確認できない | not allowed for this client
+176 | 合格 | 権限昇格 | 操作者は、承認できない（能力 approve_reply_quality がない） | quality lead only (admins do not approve replies)
+177 | 合格 | 権限昇格 | 品質責任者は、削除を実行できない（能力 erasure_execute がない） | admin only
+178 | 合格 | 能力ベース | ポリシーに、ロール名の固定判定（app_role() = ／ IN）が残っていない | true
+179 | 合格 | 能力ベース | 関数に、ロール名の固定判定が残っていない（ロールの名前付けの current_actor_kind と、app_role 自身を除く） | true
+180 | 合格 | 能力ベース | （剥奪前）品質責任者は、全社の設定値（policy_settings）を読める | 件数=5（期待=5）
+181 | 合格 | 能力ベース | 能力 candidate_view を剥奪すると、品質責任者は、全社の設定値を読めない | 件数=0（期待=0）
+182 | 合格 | 能力ベース | 能力 candidate_view を剥奪すると、改善候補・回帰の表も読めない | 件数=0（期待=0）
+183 | 合格 | 能力ベース | （復元後）品質責任者は、再び読める | 件数=5（期待=5）
+184 | 合格 | システム処理 | after_judgment：判定（品質責任者確認）を追加できる | OK
+185 | 合格 | システム処理 | after_judgment：案件の作成と、状態遷移が、システム処理として記録される | true
+186 | 合格 | システム処理 | （準備）返信2に手動の版を作り、検査へ提出 | OK
+187 | 合格 | システム処理 | on_inspection_undetermined：判定不能の検査を記録できる | OK
+188 | 合格 | システム処理 | on_inspection_undetermined：案件の作成と状態遷移が、記録される | true
+189 | 合格 | システム処理 | on_review_revision：操作者が、口コミの変更（版2）を記録できる（F7：人の操作から失敗しない） | OK
+190 | 合格 | システム処理 | on_review_revision：返信3が stale_review に遷移し、システム処理として記録される（原因の操作者つき） | true
+191 | 合格 | システム処理 | （準備）事実確認の依頼を記録 | OK
+192 | 合格 | システム処理 | check_fact_check_event：顧客Bの品質責任者が、確認不能を記録できる | OK
+193 | 合格 | システム処理 | check_fact_check_event：確認不能による案件の作成が、記録される | true
+194 | 合格 | 権限昇格 | 顧客Aの品質責任者は、顧客Bの事実確認を記録できない | not allowed for this client
+195 | 合格 | システム処理 | open_case_for_sensitive：重大案件の区分（明確）を記録できる | OK
+196 | 合格 | システム処理 | open_case_for_sensitive：重大案件の案件の作成が、記録される | true
+197 | 合格 | システム処理 | （準備）品質責任者A1が、再確認待ちの返信を検査へ戻す | OK
+198 | 合格 | システム処理 | （準備：未実装の工程の代わり）検査合格後の承認待ちへの遷移（システム処理の模擬。記録なし） | OK
+199 | 合格 | システム処理 | after_approval：品質責任者A2が、修正後の版を承認できる | OK
+200 | 合格 | システム処理 | after_approval：承認による状態遷移が、記録される（原因の操作者＝承認者） | true
+201 | 合格 | システム処理 | （準備）投稿の開始を記録（承認された版） | OK
+202 | 合格 | システム処理 | on_attempt_event：投稿の成功（投稿文が承認文と異なる）を記録できる | OK
+203 | 合格 | システム処理 | on_attempt_event：返信が「投稿済み」になり、状態イベント経由・記録つき（直接の更新でない：不具合C） | true
+204 | 合格 | システム処理 | 事案のシステム起票：実行者なし・system・記録つき（主管理者を実行者にしない：不具合I） | true
+205 | 合格 | 記録漏れの検出 | v_system_action_gaps：7件の処理・事案の起票の記録漏れが0件（模擬した未実装の遷移を除く） | true
+206 | 合格 | 記録漏れの検出 | v_system_action_gaps：模擬した未実装の遷移（記録なし）は、正しく検出される | true
+207 | 合格 | 監査ログ | システム処理の記録は、すべて監査ログ（連鎖ハッシュ）に記録されている | true
+208 | 合格 | 監査ログ | 監査ログの連鎖ハッシュが、先頭から最後まで再計算と一致（改ざんなし） | true
+209 | 合格 | 監査ログ | システム処理の記録は、更新できない（追記専用） | UPDATE on system_action_log is not allowed (append-only)
+210 | 合格 | 設定値 | SLA 3キーの初期値は、4・8・24（営業時間） | true
+211 | 合格 | 設定値 | 根拠のない6キーは、未設定のまま（補完しない。試験データとして T06 が投入した値を除く） | true

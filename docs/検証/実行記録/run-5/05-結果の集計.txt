@@ -1,0 +1,11 @@
+■ 結果の集計（グループ別）
+RLS（疑似） | 合格=16 不合格=0
+個人情報 | 合格=8 不合格=1
+本文なし | 合格=2 不合格=2
+権限（疑似） | 合格=9 不合格=0
+追記専用 | 合格=5 不合格=0
+■ 合計：合格=40 不合格=3 計=43
+■ 不合格の一覧
+個人情報 | vault_registry_gaps：保管庫を参照する列の登録漏れが0件 | 偽/NULL
+本文なし | APIの本文項目が空：本文未取得（api_field_absent）として保存できる | transition drafted -> stale_review is not allowed for admin
+本文なし | スタッフが手動で記録しても、確認の記録がなければ、コミットできない（遅延制約） | transition drafted -> stale_review is not allowed for admin

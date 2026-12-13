@@ -1,0 +1,8 @@
+合格: LOGIN付き（DDLが拒否・表0件）
+合格: BYPASSRLS付き（DDLが拒否・表0件）
+合格: INHERIT付き（DDLが拒否・表0件）
+合格: REPLICATION付き（DDLが拒否・表0件）
+合格: CREATEROLE付き（DDLが拒否・表0件）
+合格: 他ロールのメンバー（pg_monitor）（DDLが拒否・表0件）
+合格: 他ロールが、app_owner のメンバー（authenticated）（DDLが拒否・表0件）
+最終状態: app_owner login=false bypassrls=false inherit=false

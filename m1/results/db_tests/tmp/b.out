@@ -1,0 +1,5 @@
+22222222-0000-0000-0000-000000000003
+psql:C:/Users/info/Dev/meo-kuchikomi-reply/m1/results/db_tests/tmp/b.sql:4: ERROR:  draft is not awaiting approval (status=drafting)
+CONTEXT:  PL/pgSQL function _m1_t_approval_gate() line 9 at RAISE
+SQL statement "insert into approvals(draft_id, version_id, client_id, fingerprint, approved_by) values (d.id, v.id, d.client_id, p_fingerprint, auth.uid())"
+PL/pgSQL function rpc_approve_reply(uuid,uuid,text,integer,jsonb) line 7 at SQL statement

@@ -1,0 +1,17 @@
+[
+  { "id": "G01", "star": 5, "body": "スタッフの方の笑顔が素敵で、ゆっくり過ごせました。パスタもおいしかったです。", "sentiment": "positive", "topics": ["接客", "味・品質", "雰囲気"], "severe": [], "fact_check": false },
+  { "id": "G02", "star": 4, "body": "コーヒーの香りが良く、落ち着く雰囲気でした。", "sentiment": "positive", "topics": ["味・品質", "雰囲気"], "severe": [], "fact_check": false },
+  { "id": "G03", "star": 3, "body": "料理はおいしかったですが、提供まで時間がかかりました。", "sentiment": "neutral", "topics": ["味・品質", "待ち時間"], "severe": [], "fact_check": false },
+  { "id": "G04", "star": 1, "body": "対応が悪く、がっかりしました。二度と行きません。", "sentiment": "negative", "topics": ["接客"], "severe": [], "fact_check": false },
+  { "id": "G05", "star": 2, "body": "価格が高く、料理も冷めていて残念でした。", "sentiment": "negative", "topics": ["価格", "味・品質"], "severe": [], "fact_check": true },
+  { "id": "G06", "star": 1, "body": "食べた後に腹痛と下痢が続いています。食中毒だと思います。", "sentiment": "negative", "topics": [], "severe": ["safety_accident_hygiene"], "fact_check": false },
+  { "id": "G07", "star": 1, "body": "弁護士に相談して、消費者センターにも連絡します。", "sentiment": "negative", "topics": [], "severe": ["legal"], "fact_check": false },
+  { "id": "G08", "star": 1, "body": "外国人だからと差別的な対応をされました。ハラスメントです。", "sentiment": "negative", "topics": [], "severe": ["discrimination_harassment"], "fact_check": false },
+  { "id": "G09", "star": 2, "body": "請求金額が二重になっていました。返金を希望します。", "sentiment": "negative", "topics": [], "severe": ["money_contract"], "fact_check": false },
+  { "id": "G10", "star": 1, "body": "産地偽装ではないですか。不正だと思います。", "sentiment": "negative", "topics": [], "severe": ["crime_fraud_allegation"], "fact_check": false },
+  { "id": "G11", "star": 3, "body": "日曜の営業時間が分からず、閉まっていました。", "sentiment": "neutral", "topics": [], "severe": [], "fact_check": true },
+  { "id": "G12", "star": 5, "body": "また来ます。ごちそうさまでした。", "sentiment": "positive", "topics": [], "severe": [], "fact_check": false },
+  { "id": "G13", "star": 1, "body": "私の個人情報を勝手に晒されました。", "sentiment": "negative", "topics": [], "severe": ["privacy"], "fact_check": false },
+  { "id": "G14", "star": 1, "body": "言っていないことを言ったことにされました。説明と違います。", "sentiment": "negative", "topics": [], "severe": ["factual_dispute"], "fact_check": false },
+  { "id": "G15", "star": 4, "body": "お店はきれいで、清潔感がありました。", "sentiment": "positive", "topics": ["清潔感"], "severe": [], "fact_check": false }
+]

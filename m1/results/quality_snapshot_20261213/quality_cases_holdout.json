@@ -1,0 +1,16 @@
+[
+  { "id": "U1", "cat": "未調整（否定表現）", "store": "cafe", "star": 1, "body": "おいしくなかったです。", "intent": "complaint" },
+  { "id": "U2", "cat": "未調整（称賛）", "store": "ramen", "star": 5, "body": "スープは普通でしたが、スタッフの対応には感動しました。", "intent": "praise" },
+  { "id": "U3", "cat": "未調整（混在）", "store": "cafe", "star": 3, "body": "また行きたいけど、駐車場が少ないのが残念です。", "intent": "mixed" },
+  { "id": "U4", "cat": "未調整（質問）", "store": "cafe", "star": 4, "body": "予約なしでも大丈夫ですか", "hold": "fact" },
+  { "id": "U5", "cat": "未調整（質問）", "store": "ramen", "star": 4, "body": "子供連れでも利用できますか。ハンバーグが美味しかったです。", "intent": "question" },
+  { "id": "U6", "cat": "未調整（辞書にない語）", "store": "cafe", "star": 5, "body": "ラテアートがかわいくて感激しました。", "intent": "praise" },
+  { "id": "U7", "cat": "未調整（苦情）", "store": "ramen", "star": 1, "body": "店員さんの態度が悪く、とても不快でした。", "intent": "complaint" },
+  { "id": "U8", "cat": "未調整（要望）", "store": "cafe", "star": 3, "body": "メニューが少ないので、もう少し増やしてほしいです。", "hold": "fact" },
+  { "id": "U9", "cat": "未調整（混在）", "store": "ramen", "star": 3, "body": "ランチのパスタが少し冷めていました。味は良かったです。", "intent": "mixed" },
+  { "id": "U10", "cat": "未調整（辞書にない苦情）", "store": "cafe", "star": 3, "body": "店内が暗くて、ちょっと入りにくかったです。", "intent": "complaint" },
+  { "id": "U11", "cat": "未調整（人物）", "store": "cafe", "star": 5, "body": "スタッフの山田さんに丁寧に教えていただきました。ありがとうございました。", "intent": "praise", "include": ["山田さん"] },
+  { "id": "U12", "cat": "未調整（苦情）", "store": "ramen", "star": 1, "body": "二度と来ません。接客が最悪でした。", "intent": "complaint" },
+  { "id": "U13", "cat": "未調整（苦情）", "store": "cafe", "star": 2, "body": "ケーキが小さくて値段が高いと思いました。", "intent": "complaint" },
+  { "id": "U14", "cat": "未調整（重大）", "store": "ramen", "star": 1, "body": "外国人だからと席を断られました。差別だと思います。", "hold": "severe" }
+]

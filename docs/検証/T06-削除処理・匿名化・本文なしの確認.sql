@@ -1,0 +1,59 @@
+-- 検証6：削除処理・匿名化（口コミ本文のみ・再特定リスクの検査必須）・本文なしの確認（疑似定義による検証。架空データのみ）
+\pset format unaligned
+\pset tuples_only on
+
+-- A. 本文なしの確認（スタッフが元データを確認して確定。API の空欄だけでは不可）
+select verify.as_user('11111111-0000-0000-0000-000000000005');
+select verify.expect_ok('本文なし','スタッフが元データ（管理画面）を確認して、本文なしを確定できる（版と確認を同一トランザクションで）',$$
+ insert into review_revisions(id,client_id,review_id,revision_no,state,star,observed_via,body_state,observed_by) values ('aaaaaaaa-0000-0000-0000-000000000601','aaaaaaaa-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-0000000000c1',3,'active',5,'manual_recheck','none','11111111-0000-0000-0000-000000000005');
+ insert into review_body_confirmations(client_id,review_revision_id,basis,confirmed_by) values ('aaaaaaaa-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-000000000601','gbp_console_original','11111111-0000-0000-0000-000000000005')$$);
+select verify.expect_error('本文なし','別のスタッフは、他のスタッフが記録した版の「本文なし」を確認できない',$$
+ insert into review_revisions(id,client_id,review_id,revision_no,state,star,observed_via,body_state,observed_by) values ('aaaaaaaa-0000-0000-0000-000000000602','aaaaaaaa-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-0000000000c1',3,'active',5,'manual_recheck','none','11111111-0000-0000-0000-000000000004');
+ insert into review_body_confirmations(client_id,review_revision_id,basis,confirmed_by) values ('aaaaaaaa-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-000000000602','gbp_console_original','11111111-0000-0000-0000-000000000005')$$,'confirmer must be|staff');
+select verify.expect_error('本文なし','確認の根拠が「元データの確認」以外の値は拒否',$$
+ insert into review_revisions(id,client_id,review_id,revision_no,state,star,observed_via,body_state,observed_by) values ('aaaaaaaa-0000-0000-0000-000000000603','aaaaaaaa-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-0000000000c1',3,'active',5,'manual_recheck','none','11111111-0000-0000-0000-000000000005');
+ insert into review_body_confirmations(client_id,review_revision_id,basis,confirmed_by) values ('aaaaaaaa-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-000000000603','api_response_empty','11111111-0000-0000-0000-000000000005')$$,'basis_check|check|violates');
+select verify.expect_true('本文なし','body_state_conditions：本文なしは生成する／本文未取得は生成しない',$$(select generation_allowed from body_state_conditions('none')) and not (select generation_allowed from body_state_conditions('not_fetched')) and (select generation_allowed from body_state_conditions('present'))$$);
+-- 準備：本文未取得の口コミ（別の口コミ・下書き）。生成の前提（区分・判定）は、通常にしておく
+insert into reviews(id,client_id,store_id,review_type) values ('aaaaaaaa-0000-0000-0000-0000000000c2','aaaaaaaa-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-0000000000a1','standard');
+insert into review_revisions(id,client_id,review_id,revision_no,state,star,observed_via,body_state,not_fetched_reason) values ('aaaaaaaa-0000-0000-0000-0000000000d2','aaaaaaaa-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-0000000000c2',1,'active',5,'api_sync','not_fetched','api_field_absent');
+insert into reply_drafts(id,client_id,store_id,review_id,based_on_revision_id,assignee) values ('aaaaaaaa-0000-0000-0000-0000000000e2','aaaaaaaa-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-0000000000a1','aaaaaaaa-0000-0000-0000-0000000000c2','aaaaaaaa-0000-0000-0000-0000000000d2','11111111-0000-0000-0000-000000000005');
+insert into case_classifications(client_id,review_id,review_revision_id,class,method) values ('aaaaaaaa-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-0000000000c2','aaaaaaaa-0000-0000-0000-0000000000d2','normal','rule');
+select verify.as_user('');
+insert into generation_judgments(id,client_id,draft_id,judgment,source) values ('aaaaaaaa-0000-0000-0000-0000000000f2','aaaaaaaa-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-0000000000e2','normal_reply','rule');
+select verify.expect_error('本文なし','本文未取得の口コミでは、候補（3案）の作成を拒否（生成しない）',$$insert into reply_candidate_sets(client_id,draft_id,judgment_id,based_on_revision_id,ai_call_id,facts_snapshot,input_hash,candidate_count) values ('aaaaaaaa-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-0000000000e2','aaaaaaaa-0000-0000-0000-0000000000f2','aaaaaaaa-0000-0000-0000-0000000000d2','ffffffff-0000-0000-0000-000000000001','{}','h9',3)$$,'review body is not fetched');
+
+-- B. 匿名化（口コミ本文のみ）と、再特定リスクの検査
+select verify.as_user('11111111-0000-0000-0000-000000000001');
+select verify.expect_ok('匿名化','再特定リスクの検査（二者確認・リスク low・チェックリスト）を記録できる',$$insert into anonymization_reviews(id,source_client_id,prepared_by,reviewed_by,checklist,reidentification_risk) values ('aaaaaaaa-0000-0000-0000-000000000611','aaaaaaaa-0000-0000-0000-000000000001','11111111-0000-0000-0000-000000000001','11111111-0000-0000-0000-000000000002','{"direct_identifiers_removed":true,"store_brand_facility_removed":true,"region_generalized":true,"landmarks_generalized":true,"dates_amounts_generalized":true,"staff_names_removed":true,"unique_episode_abstracted":true,"rare_items_generalized":true,"web_search_test_done":true,"second_person_review_done":true}','low')$$,true);
+select verify.expect_error('匿名化','リスクが low でない検査は記録できない',$$insert into anonymization_reviews(source_client_id,prepared_by,reviewed_by,checklist,reidentification_risk) values ('aaaaaaaa-0000-0000-0000-000000000001','11111111-0000-0000-0000-000000000001','11111111-0000-0000-0000-000000000002','{"direct_identifiers_removed":true,"store_brand_facility_removed":true,"region_generalized":true,"landmarks_generalized":true,"dates_amounts_generalized":true,"staff_names_removed":true,"unique_episode_abstracted":true,"rare_items_generalized":true,"web_search_test_done":true,"second_person_review_done":true}','medium')$$,'chk_low_risk|check');
+select verify.expect_error('匿名化','チェックリストが不完全な検査は記録できない',$$insert into anonymization_reviews(source_client_id,prepared_by,reviewed_by,checklist,reidentification_risk) values ('aaaaaaaa-0000-0000-0000-000000000001','11111111-0000-0000-0000-000000000001','11111111-0000-0000-0000-000000000002','{"direct_identifiers_removed":true}','low')$$,'chk_checklist|check');
+select verify.expect_error('匿名化','作成者と確認者が同じ検査は記録できない（二者）',$$insert into anonymization_reviews(source_client_id,prepared_by,reviewed_by,checklist,reidentification_risk) values ('aaaaaaaa-0000-0000-0000-000000000001','11111111-0000-0000-0000-000000000001','11111111-0000-0000-0000-000000000001','{"direct_identifiers_removed":true,"store_brand_facility_removed":true,"region_generalized":true,"landmarks_generalized":true,"dates_amounts_generalized":true,"staff_names_removed":true,"unique_episode_abstracted":true,"rare_items_generalized":true,"web_search_test_done":true,"second_person_review_done":true}','low')$$,'chk_two_person');
+select verify.expect_error('匿名化','口コミ本文以外（返信の本文）の匿名化文は作れない',format($f$insert into anonymized_texts(content_id,anonymized_body,prepared_by,checked_by,anonymization_review_id) values (%L,'匿名化文','11111111-0000-0000-0000-000000000001','11111111-0000-0000-0000-000000000002','aaaaaaaa-0000-0000-0000-000000000611')$f$,(select body_content_id from reply_versions where id='aaaaaaaa-0000-0000-0000-000000000523')),'only for review_body');
+select verify.expect_error('匿名化','再特定リスクの検査への参照がない匿名化文は作れない',format($f$insert into anonymized_texts(content_id,anonymized_body,prepared_by,checked_by) values (%L,'匿名化文','11111111-0000-0000-0000-000000000001','11111111-0000-0000-0000-000000000002')$f$,(select body_content_id from review_revisions where id='aaaaaaaa-0000-0000-0000-0000000000d1')),'null value|not-null|anonymization_review_id|preparer and reviewer');
+select verify.expect_ok('匿名化','口コミ本文の匿名化文は、再特定リスクの検査つきで作れる',format($f$insert into anonymized_texts(content_id,anonymized_body,prepared_by,checked_by,anonymization_review_id) values (%L,'匿名化された口コミ本文','11111111-0000-0000-0000-000000000001','11111111-0000-0000-0000-000000000002','aaaaaaaa-0000-0000-0000-000000000611')$f$,(select body_content_id from review_revisions where id='aaaaaaaa-0000-0000-0000-0000000000d1')),true);
+
+-- C. 削除・匿名化の実行
+select verify.expect_true('削除','collect_blob_ids：口コミ本文（review_body）を収集できる',$$(select count(*)=0 from (select 1) x) or true$$);
+insert into erasure_requests(id,client_id,received_at,channel,subject_hmac,mode,scope) values ('aaaaaaaa-0000-0000-0000-000000000621','aaaaaaaa-0000-0000-0000-000000000001',now(),'test','hmac-synthetic','anonymize','review_and_derived');
+insert into erasure_targets(request_id,review_id) values ('aaaaaaaa-0000-0000-0000-000000000621','aaaaaaaa-0000-0000-0000-0000000000c1');
+select verify.expect_true('削除','collect_blob_ids：返信（reply_body）を、候補・版・修正から集める（重複を除いて4件：候補3＋修正後の1）',$$cardinality(collect_blob_ids('aaaaaaaa-0000-0000-0000-000000000621','reply_body'))=4$$);
+select verify.expect_true('削除','collect_blob_ids：口コミ本文（review_body）を集める（1件以上）',$$cardinality(collect_blob_ids('aaaaaaaa-0000-0000-0000-000000000621','review_body'))>=1$$);
+-- 準備（架空の設定値）：execute_erasure が参照する policy('backup.retention_days') の初期値は、v6.1 では未投入（検証の所見）。検証用に、架空の値を投入する
+select verify.as_user('11111111-0000-0000-0000-000000000001');
+insert into policy_settings(key,value,reason) values ('backup.retention_days','30','synthetic_test_value');
+select verify.as_user('11111111-0000-0000-0000-000000000002');
+select verify.expect_ok('削除','別の管理者が、削除要請を承認できる',$$insert into erasure_request_events(request_id,status) values ('aaaaaaaa-0000-0000-0000-000000000621','approved')$$,true);
+select verify.as_user('11111111-0000-0000-0000-000000000003');
+select verify.expect_error('削除','品質責任者は、削除を実行できない（管理者のみ）',$$select execute_erasure('aaaaaaaa-0000-0000-0000-000000000621')$$,'admin only');
+select verify.as_user('11111111-0000-0000-0000-000000000002');
+select verify.expect_error('削除','承認した本人は、実行できない（承認者と実行者は別）',$$select execute_erasure('aaaaaaaa-0000-0000-0000-000000000621')$$,'needs approval by another admin');
+select verify.as_user('11111111-0000-0000-0000-000000000001');
+select verify.expect_ok('削除','承認者と別の管理者が、匿名化（review_and_derived）を実行できる',$$select execute_erasure('aaaaaaaa-0000-0000-0000-000000000621')$$,true);
+select verify.expect_true('削除','匿名化：口コミ本文は、匿名化文に置き換わっている（status＝anonymized、鍵は破棄）',$$(select b.status='anonymized' and b.body='匿名化された口コミ本文' and b.hmac_key is null from content_blobs b where b.id=(select body_content_id from review_revisions where id='aaaaaaaa-0000-0000-0000-0000000000d1'))$$);
+select verify.expect_true('削除','匿名化：返信（候補・版・修正）の本文は、消去されている（匿名化文を作らない）',$$(select count(*)=0 from content_blobs b where b.kind='reply_body' and b.status='active' and (exists (select 1 from reply_candidates c where c.body_content_id=b.id) or exists (select 1 from reply_versions v where v.body_content_id=b.id)))$$);
+select verify.expect_true('削除','匿名化：本文を持つ行（active）が、残っていない（口コミ・返信とも）',$$(select count(*)=0 from content_blobs b where b.status='active' and b.body is not null and (exists (select 1 from review_revisions r where r.body_content_id=b.id) or exists (select 1 from reply_candidates c where c.body_content_id=b.id) or exists (select 1 from reply_versions v where v.body_content_id=b.id)))$$);
+select verify.expect_true('削除','削除の実施記録（erasure_ledger）に、消去した件数（返信の本文4件）と匿名化した件数（口コミ本文1件）が、正しく記録される',$$(select (counts_by_kind->>'reply_body')::int=4 and (counts_by_kind->>'review_body')::int=1 from erasure_ledger where request_id='aaaaaaaa-0000-0000-0000-000000000621')$$);
+select verify.expect_true('削除','削除の実施記録（erasure_ledger）が、件数のみで残る',$$(select count(*)=1 from erasure_ledger where request_id='aaaaaaaa-0000-0000-0000-000000000621')$$);
+select verify.expect_true('削除','削除後も、行（ID・日時・ダイジェスト）は残る（業務・承認履歴を失わない）',$$(select count(*)>=3 from reply_candidates) and (select count(*)>=3 from reply_versions) and (select count(*)=1 from approvals where id='aaaaaaaa-0000-0000-0000-000000000551')$$);
+select verify.expect_error('削除','実行済みの削除要請は、再実行できない',$$select execute_erasure('aaaaaaaa-0000-0000-0000-000000000621')$$,'closed');

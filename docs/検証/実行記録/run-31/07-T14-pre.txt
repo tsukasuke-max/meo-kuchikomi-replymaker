@@ -1,0 +1,55 @@
+--- フェーズ pre（運用開始の宣言の前）
+合格 recovery_operator は、表を直接読めない（最小権限）
+合格 recovery_operator は、recovery_* 以外の関数を実行できない：store_content
+合格 recovery_operator は、recovery_* 以外の関数を実行できない：execute_erasure
+合格 recovery_operator は、recovery_* 以外の関数を実行できない：app_role
+合格 recovery_operator は、recovery_* 以外の関数を実行できない：has_cap
+合格 recovery_operator は、recovery_* 以外の関数を実行できない：record_system_action
+合格 recovery_operator は、内部の recovery_guard を直接呼べない
+合格 recovery_operator は、他のデータベース（pgverify_v6）に接続できない（pg_hba）
+合格 recovery_operator は、他のデータベース（postgres）に接続できない（pg_hba）
+合格 アプリのロール（authenticated）は、recovery_* を実行できない
+合格 アプリのロール（service_role）は、recovery_* を実行できない
+合格 アプリのロール（anon）は、recovery_* を実行できない
+合格 スーパーユーザー（postgres）の接続でも、recovery_* は実行できない（session_user が recovery_operator のみ）
+合格 操作者の識別名（3〜40文字のコード）がなければ、復旧操作はできない
+合格 （前提）ゲートは、開いている
+合格 （閉鎖前）管理者・品質責任者・操作者は、読める
+合格 記録簿が読めない場合は、安全側（閉鎖）：照合の結果が journal_unreadable
+合格 ゲートが閉じている（app_gate）
+合格 閉鎖中は、管理者（authenticated）は、全ての表を読めない（10表。app_gate のみ読める）
+合格 閉鎖中は、品質責任者A（authenticated）は、全ての表を読めない（10表。app_gate のみ読める）
+合格 閉鎖中は、操作者A（authenticated）は、全ての表を読めない（10表。app_gate のみ読める）
+合格 閉鎖中は、app_role＝NULL・has_cap＝偽・app_can_access＝偽（管理者でも）
+不合格 閉鎖中は、設定値・スタッフの表も読めない ｜ 0
+0
+合格 閉鎖中は、サーバー側の書き込み系の関数も拒否：AIの呼び出し
+合格 閉鎖中は、サーバー側の書き込み系の関数も拒否：保管庫への書き込み
+合格 閉鎖中は、サーバー側の書き込み系の関数も拒否：削除の準備
+合格 閉鎖中は、サーバー側の書き込み系の関数も拒否：受領の記録
+合格 閉鎖中は、サーバー側の書き込み系の関数も拒否：削除の実行
+合格 閉鎖中は、投稿の開始も拒否
+合格 閉鎖中は、authenticated の書き込みは、拒否（権限）
+合格 （既知の残存リスク）service_role は、RLSを迂回するため、閉鎖中でも読み取りできる（件数＝5）。サーバー側で、鍵を管理する必要
+合格 service_role も、追記専用の表（監査ログ）は、削除できない（トリガー）
+合格 閉鎖中でも、復旧の関数は動く（記録簿の連鎖の検証：空の記録簿）
+合格 再適用の完了の前は、ゲートを開けない（迂回手段なし）
+合格 （確認）再適用の完了の前は、ゲートは閉じたまま
+合格 再適用（対象なし）の完了の確認ができる
+合格 完了後は、ゲートを開ける
+合格 開放後は、通常運用に戻る（管理者・品質責任者が読める）
+不合格 復旧操作（照合・閉鎖・検証・開放の拒否・完了・開放）が、すべて監査の表に記録されている ｜ check_journal:journal_unreadable, verify_journal:chain_valid, finish_reapply:complete, open_gate:opened
+合格 復旧操作の記録は、監査ログ（連鎖ハッシュ）にも記録されている
+合格 復旧操作の記録は、更新できない（追記専用）
+合格 （前提）削除の前は、本文が有効
+合格 （前提）バックアップの確認記録はない
+合格 確認記録がなくても、個人情報の削除は実行される（バックアップの期限と分離）
+合格 削除後は、本文が残っていない
+合格 バックアップの状態は「未確認」で記録（期限なし・確認記録なし）
+合格 バックアップ期限の外部タスクが「未確認」で作られる（期限なし）
+合格 管理者への全社の通知（バックアップの確認）が作られる
+不合格 policy_settings の backup.retention_days（7）が設定されていても、期限の計算には使われない（確認記録のみ） ｜ unconfirmed|null|null
+合格 削除の実行が、システム処理として記録される（バックアップ未確認の理由）
+合格 顧客Aの削除が、顧客Bのデータに影響しない（顧客Bの保管庫の状態が同一）
+
+[T14 pre] 合格=48 不合格=3
