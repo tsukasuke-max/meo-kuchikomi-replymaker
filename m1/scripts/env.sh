@@ -3,7 +3,6 @@
 # 場所は、環境変数で変えられる（一覧は m1/config.mjs。既定は、<ホーム>/m1dev）。環境ごとの設定は、$M1_HOME/env.local.sh に書ける。
 #   M1_HOME / M1_PG_BIN（psql・pg_ctl のあるフォルダ。未設定なら PATH の psql）/ M1_PGPORT / M1_PGPASS_FILE / M1_PGDATA / M1_APP_PASS_FILE
 export PGCLIENTENCODING=UTF8
-export PGOPTIONS="${PGOPTIONS:--c lc_messages=C}"   # DBのエラー文言を英語に固定（試験・サーバーが、文言で判定するため。OSのロケールに依存させない）
 if [ -z "$M1_HOME" ]; then M1_HOME="$( (cygpath -m "$HOME" 2>/dev/null || echo "$HOME") )/m1dev"; fi
 export M1_HOME
 [ -f "$M1_HOME/env.local.sh" ] && source "$M1_HOME/env.local.sh"
