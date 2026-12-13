@@ -20,4 +20,5 @@ export M1_PGPASS_FILE="${M1_PGPASS_FILE:-$M1_HOME/pgpass.txt}"
 export M1_APP_PASS_FILE="${M1_APP_PASS_FILE:-$M1_HOME/apppass.txt}"
 export PGPASSWORD="$(cat "$M1_PGPASS_FILE")"
 export REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && (pwd -W 2>/dev/null || pwd))"
-psqlm1() { "$PG/psql$EXE" -h localhost -p $M1_PORT -U postgres -v ON_ERROR_STOP=1 "$@"; }
+# psql だけ、DBのエラー文言を英語に固定（試験が、文言で判定するため。OSのロケールに依存させない）。環境変数で全体に出すと、node の pg にも効き、一般ロールが、接続できなくなる
+psqlm1() { PGOPTIONS="-c lc_messages=C" "$PG/psql$EXE" -h localhost -p $M1_PORT -U postgres -v ON_ERROR_STOP=1 "$@"; }
