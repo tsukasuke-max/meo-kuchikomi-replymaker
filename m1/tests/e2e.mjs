@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { JSDOM } from 'jsdom';
 import { analyzeReview } from '../server/stub_ai.mjs';
+import { PG_PORT, PGPASS_FILE, accountsFile, readSecret } from '../config.mjs';
 
 const __dir = path.dirname(fileURLToPath(import.meta.url));
 const M1 = path.join(__dir, '..');
@@ -17,7 +18,7 @@ const rec = (grp, name, ok, detail = '') => { results.push({ grp, name, ok, deta
 // 1) 専用DBの構築と初期データ
 execFileSync('bash', [path.join(M1, 'scripts', 'build_db.sh'), DBN], { stdio: 'ignore' });
 execFileSync('node', [path.join(M1, 'scripts', 'seed.mjs'), DBN], { stdio: 'ignore', cwd: M1 });
-const su = new pg.Client({ host: 'localhost', port: 54330, user: 'postgres', password: fs.readFileSync('C:/Users/info/m1dev/pgpass.txt', 'utf8').trim(), database: DBN });
+const su = new pg.Client({ host: 'localhost', port: PG_PORT, user: 'postgres', password: readSecret(PGPASS_FILE), database: DBN });
 await su.connect();
 // 2) 専用サーバー
 const srv = spawn('node', [path.join(M1, 'server', 'server.mjs')], { env: { ...process.env, M1_DB: DBN, M1_PORT_HTTP: String(PORT), M1_ALLOW_OPERATOR_LOGIN: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -26,7 +27,7 @@ for (let i = 0; i < 50 && !log.includes('http://'); i++) await new Promise(r => 
 const stop = () => { try { srv.kill(); } catch {} };
 process.on('exit', stop);
 
-const PW = JSON.parse(fs.readFileSync(`C:/Users/info/m1dev/accounts_${DBN}.json`, 'utf8'));
+const PW = JSON.parse(fs.readFileSync(accountsFile(DBN), 'utf8'));
 const cookies = {};
 async function call(user, method, p, body) {
   const r = await fetch(BASE + p, { method, headers: { 'Content-Type': 'application/json', 'X-M1': '1', ...(cookies[user] ? { Cookie: cookies[user] } : {}) }, body: method === 'POST' ? JSON.stringify(body || {}) : undefined });

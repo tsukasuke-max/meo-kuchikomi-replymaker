@@ -24,7 +24,8 @@ insert into verify.ids values ('ADM','22222222-0000-0000-0000-000000000001'),('Q
 \set admin_uid 22222222-0000-0000-0000-000000000001
 \set display_name 架空・統括管理者
 \set person_ref M1-P-001
-\i C:/Users/info/Dev/meo-kuchikomi-reply/db/bootstrap_first_admin.sql
+-- bootstrap は、run_tests.sh が、-v bootstrap=<リポジトリ>/db/bootstrap_first_admin.sql で渡す
+\i :bootstrap
 do $$
 declare cA uuid; cB uuid; sA1 uuid; sA2 uuid; sB1 uuid;
 begin

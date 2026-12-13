@@ -6,6 +6,7 @@ import { analyzeReview, generateCandidates } from '../server/stub_ai_v1.mjs';
 import { analyzeReviewV2 } from '../server/analysis_v2.mjs';
 import { generateV2 } from '../server/generator_v2.mjs';
 import { checkSet, CHECKER_VERSION } from '../server/quality_check.mjs';
+import { PG_PORT, PGPASS_FILE, readSecret } from '../config.mjs';
 const D = path.dirname(fileURLToPath(import.meta.url)); const OUT = path.join(D, 'out'); fs.mkdirSync(OUT, { recursive: true });
 const cases = JSON.parse(fs.readFileSync(path.join(D, 'cases.json'), 'utf8'));
 const STORES = {
@@ -13,7 +14,7 @@ const STORES = {
     learning: [{ id: 'a1', kind: 'avoid_phrase', content: 'スタッフへのお言葉、みんなの励みになります。' }, { id: 'u1', kind: 'use_phrase', content: 'ぜひまたお顔を見せてくださいね。' }] },
   ramen: { name: 'ラーメンB（架空）', profile: { tone: 'polite', signoff: 'またのご来店を心よりお待ちしております。', ng_words: [] }, facts: [],
     learning: [{ id: 'u2', kind: 'use_phrase', content: 'またのお越しを楽しみにしております。' }] } };
-const su = new pg.Client({ host: 'localhost', port: 54330, user: 'postgres', password: fs.readFileSync('C:/Users/info/m1dev/pgpass.txt', 'utf8').trim(), database: 'm1_proto' });
+const su = new pg.Client({ host: 'localhost', port: PG_PORT, user: 'postgres', password: readSecret(PGPASS_FILE), database: 'm1_proto' });
 await su.connect();
 const severe = (await su.query('select code, keyword from severe_rules')).rows, factw = (await su.query('select keyword from fact_check_words')).rows.map(r => r.keyword); await su.end();
 const holdOf = (b) => severe.find(r => b.includes(r.keyword))?.code ? 'severe' : factw.some(w => b.includes(w)) ? 'fact' : null;

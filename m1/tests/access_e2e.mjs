@@ -2,9 +2,10 @@
 //   node scripts/build_db.sh m1_access_test && node scripts/seed.mjs m1_access_test の後に、実行する
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import { PG_PORT, PGPASS_FILE, accountsFile, readSecret, M1_HOME, psqlPath } from '../config.mjs';
 const DBN = process.env.M1_DB || 'm1_access_test', PORT = Number(process.env.M1_TEST_PORT || 8791), BASE = `http://127.0.0.1:${PORT}`;
-const PW = JSON.parse(fs.readFileSync(`C:/Users/info/m1dev/accounts_${DBN}.json`, 'utf8'));
-const srv = spawn(process.execPath, ['server/server.mjs'], { cwd: new URL('..', import.meta.url).pathname.replace(/^\//, ''), env: { ...process.env, M1_DB: DBN, M1_PORT_HTTP: String(PORT), M1_CODE_KEY_FILE: 'C:/Users/info/m1dev/code_hmac_test.key' }, stdio: ['ignore', 'pipe', 'pipe'] });
+const PW = JSON.parse(fs.readFileSync(accountsFile(DBN), 'utf8'));
+const srv = spawn(process.execPath, ['server/server.mjs'], { cwd: new URL('..', import.meta.url).pathname.replace(/^\//, ''), env: { ...process.env, M1_DB: DBN, M1_PORT_HTTP: String(PORT), M1_CODE_KEY_FILE: `${M1_HOME}/code_hmac_test.key` }, stdio: ['ignore', 'pipe', 'pipe'] });
 let log = ''; srv.stdout.on('data', d => log += d); srv.stderr.on('data', d => log += d);
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
 for (let i = 0; i < 30 && !log.includes('http://'); i++) await wait(200);
@@ -101,8 +102,8 @@ try {
   rec('旧URLの文字列が、失効後に、アクセスの記録へ（拒否）', ((await call(adm, 'GET', '/api/admin/access/events')).json).some(e => e.event === 'url_rejected'));
   // ---- 運用担当者が複数の顧客を担当する場合：URLの店舗の範囲を、サーバーが強制する（DBでは強制できない部分の試験）----
   const { execFileSync } = await import('node:child_process');
-  const PGBIN = 'C:/Users/info/pgverify/pg_extract/pgsql/bin/psql.exe';
-  execFileSync(PGBIN, ['-h', 'localhost', '-p', '54330', '-U', 'postgres', '-d', DBN, '-q', '-c', "select set_config('app.audit_reason','test multi-client',false); insert into staff_assignments(staff_id, client_id) values ('" + op1.staff_id + "'::uuid, '" + sB.client_id + "'::uuid)"], { env: { ...process.env, PGPASSWORD: fs.readFileSync('C:/Users/info/m1dev/pgpass.txt', 'utf8').trim(), PGCLIENTENCODING: 'UTF8' } });
+  const PGBIN = psqlPath();
+  execFileSync(PGBIN, ['-h', 'localhost', '-p', String(PG_PORT), '-U', 'postgres', '-d', DBN, '-q', '-c', "select set_config('app.audit_reason','test multi-client',false); insert into staff_assignments(staff_id, client_id) values ('" + op1.staff_id + "'::uuid, '" + sB.client_id + "'::uuid)"], { env: { ...process.env, PGPASSWORD: readSecret(PGPASS_FILE), PGCLIENTENCODING: 'UTF8' } });
   const uM = (await call(adm, 'POST', '/api/admin/access/urls', { store_id: sA.id, days: 30, reason: '複数顧客の試験' })).json;
   const cM = (await call(adm, 'POST', '/api/admin/access/codes', { staff_id: op1.staff_id, days: 30, reason: '複数顧客の試験' })).json;
   const dm = new Jar(); await call(dm, 'GET', uM.path); const em = await call(dm, 'POST', '/api/code-entry', { code: cM.code });

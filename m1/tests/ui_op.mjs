@@ -2,12 +2,13 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
+import { accountsFile, M1_HOME } from '../config.mjs';
 const DBN = process.env.M1_DB || 'm1_access_test', PORT = 8793, BASE = `http://127.0.0.1:${PORT}`;
 const root = new URL('..', import.meta.url);
-const PW = JSON.parse(fs.readFileSync(`C:/Users/info/m1dev/accounts_${DBN}.json`, 'utf8'));
+const PW = JSON.parse(fs.readFileSync(accountsFile(DBN), 'utf8'));
 const html = fs.readFileSync(new URL('web/index.html', root), 'utf8').replace(/<script[^>]*><\/script>/, '');
 const appjs = fs.readFileSync(new URL('web/app.js', root), 'utf8');
-const srv = spawn(process.execPath, ['server/server.mjs'], { cwd: root.pathname.replace(/^\//, ''), env: { ...process.env, M1_DB: DBN, M1_PORT_HTTP: String(PORT), M1_CODE_KEY_FILE: 'C:/Users/info/m1dev/code_hmac_test.key' }, stdio: ['ignore', 'pipe', 'pipe'] });
+const srv = spawn(process.execPath, ['server/server.mjs'], { cwd: root.pathname.replace(/^\//, ''), env: { ...process.env, M1_DB: DBN, M1_PORT_HTTP: String(PORT), M1_CODE_KEY_FILE: `${M1_HOME}/code_hmac_test.key` }, stdio: ['ignore', 'pipe', 'pipe'] });
 let log = ''; srv.stdout.on('data', d => log += d); srv.stderr.on('data', d => log += d);
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
 for (let i = 0; i < 30 && !log.includes('http://'); i++) await wait(200);

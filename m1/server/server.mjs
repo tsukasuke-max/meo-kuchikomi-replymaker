@@ -11,21 +11,22 @@ import { analyzeReviewV2, ANALYZER_VERSION } from './analysis_v2.mjs';
 import { generateV2, GENERATOR_VERSION } from './generator_v2.mjs';
 import { checkSet, CHECKER_VERSION } from './quality_check.mjs';
 
+import { PG_PORT, APPPASS_FILE, CODE_KEY_FILE, readSecret } from '../config.mjs';
 const __dir = path.dirname(fileURLToPath(import.meta.url));
 const WEB = path.join(__dir, '..', 'web');
 const PORT = Number(process.env.M1_PORT_HTTP || 8787);
 const HOST = '127.0.0.1';
 const DB = {
-  host: 'localhost', port: Number(process.env.M1_PGPORT || 54330), database: process.env.M1_DB || 'm1_proto', user: 'm1_app',
-  password: process.env.M1_APP_PASS || fs.readFileSync(process.env.M1_APP_PASS_FILE || 'C:/Users/info/m1dev/apppass.txt', 'utf8').trim(),
+  host: 'localhost', port: PG_PORT, database: process.env.M1_DB || 'm1_proto', user: 'm1_app',
+  password: process.env.M1_APP_PASS || readSecret(APPPASS_FILE),
 };
 if (!['localhost', '127.0.0.1'].includes(DB.host)) throw new Error('M1は、ローカルDB以外には接続しません');
 const pool = new pg.Pool({ ...DB, max: 8 });
 
 // ---------- 通常利用（店舗専用URL＋担当者コード）----------
 // 担当者コードのHMAC鍵：リポジトリの外に保存（なければ作る）。DBには、コードの平文・URLの文字列を保存しない
-const KEY_FILE = process.env.M1_CODE_KEY_FILE || 'C:/Users/info/m1dev/code_hmac.key';
-if (!fs.existsSync(KEY_FILE)) fs.writeFileSync(KEY_FILE, crypto.randomBytes(32).toString('hex'), { mode: 0o600 });
+const KEY_FILE = CODE_KEY_FILE;
+if (!fs.existsSync(KEY_FILE)) { fs.mkdirSync(path.dirname(KEY_FILE), { recursive: true }); } if (!fs.existsSync(KEY_FILE)) fs.writeFileSync(KEY_FILE, crypto.randomBytes(32).toString('hex'), { mode: 0o600 });
 const CODE_KEY = Buffer.from(fs.readFileSync(KEY_FILE, 'utf8').trim(), 'hex');
 const sha256 = (x) => crypto.createHash('sha256').update(x).digest('hex');
 // 担当者コード：英字1文字＋数字3桁（例：A123）。パスワードではなく、担当者を識別するコード（試行回数・時間の制限は設けない。失敗は、アクセスの記録に残す）

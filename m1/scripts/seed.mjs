@@ -8,13 +8,14 @@ import pg from 'pg';
 import { diffSentences } from '../server/stub_ai.mjs';
 import { analyzeReviewV2 } from '../server/analysis_v2.mjs';
 import { generateV2, GENERATOR_VERSION } from '../server/generator_v2.mjs';
+import { PG_PORT, PGPASS_FILE, APPPASS_FILE, accountsFile, readSecret } from '../config.mjs';
 
 const DBNAME = process.argv.find((a, i) => i > 1 && !a.startsWith('--')) || 'm1_proto';
 const HISTORY = !process.argv.includes('--no-history');
-const ACCOUNTS_FILE = `C:/Users/info/m1dev/accounts_${DBNAME}.json`;   // アカウントごとのランダムなパスワード（リポジトリ外・ローカルのみ。README・コードに、パスワードを書かない）
+const ACCOUNTS_FILE = accountsFile(DBNAME);   // アカウントごとのランダムなパスワード（リポジトリ外・ローカルのみ。README・コードに、パスワードを書かない）
 const PASSWORDS = {};
-const su = new pg.Client({ host: 'localhost', port: 54330, user: 'postgres', password: fs.readFileSync('C:/Users/info/m1dev/pgpass.txt', 'utf8').trim(), database: DBNAME });
-const app = new pg.Pool({ host: 'localhost', port: 54330, user: 'm1_app', password: fs.readFileSync('C:/Users/info/m1dev/apppass.txt', 'utf8').trim(), database: DBNAME, max: 4 });
+const su = new pg.Client({ host: 'localhost', port: PG_PORT, user: 'postgres', password: readSecret(PGPASS_FILE), database: DBNAME });
+const app = new pg.Pool({ host: 'localhost', port: PG_PORT, user: 'm1_app', password: readSecret(APPPASS_FILE), database: DBNAME, max: 4 });
 await su.connect();
 
 const ids = {};

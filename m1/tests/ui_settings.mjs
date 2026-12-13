@@ -1,10 +1,11 @@
 // 設定・管理：ラベル（カテゴリ／店舗紹介文）と、分類つきキーワードの追加・削除（jsdom。架空データのみ。起動中のサーバー 既定8787）
 import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
+import { accountsFile } from '../config.mjs';
 const BASE = process.env.M1_BASE || 'http://127.0.0.1:8787';
 const html = fs.readFileSync(new URL('../web/index.html', import.meta.url), 'utf8').replace(/<script[^>]*><\/script>/, '');
 const appjs = fs.readFileSync(new URL('../web/app.js', import.meta.url), 'utf8');
-const PW = JSON.parse(fs.readFileSync(`C:/Users/info/m1dev/accounts_${process.env.M1_DB || 'm1_proto'}.json`, 'utf8'));
+const PW = JSON.parse(fs.readFileSync(accountsFile(process.env.M1_DB || 'm1_proto'), 'utf8'));
 const results = []; const rec = (n, ok, d = '') => { results.push(ok); console.log((ok ? '合格 ' : '不合格 ') + n + (ok ? '' : ' :: ' + d)); };
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
 const r0 = await fetch(BASE + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-M1': '1' }, body: JSON.stringify({ login: 'ql1', password: PW.ql1 }) });

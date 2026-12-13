@@ -36,17 +36,39 @@ Googleマップなどの口コミに対して、**店舗らしく、自然で誠
 - DBが規則を強制する構成（PostgreSQLの関数・トリガー・RLS）
 
 ## 動かすには
-**現状は、作者のWindows環境（Git Bash、ローカルのPostgreSQL）に合わせた設定です。** 他の環境で動かすには、`m1/scripts/env.sh` などに書かれた、PostgreSQLの場所・パスワードファイルの場所（`C:/Users/...`）を、ご自身の環境に直す必要があります。
+必要なもの：Node.js、PostgreSQL（M1専用に、ポート54330で起動する）、bash（Windowsは、Git Bash）。
 
-必要なもの：Node.js、PostgreSQL（M1専用に、ポート54330で起動）、Git Bash相当のシェル。
+**場所は、環境変数で変えられます**（既定は、ホームフォルダの下の `m1dev`。パスワード・鍵・アカウントのファイル・DBのデータの置き場所で、リポジトリの外です）。
+
+| 環境変数 | 内容 | 既定 |
+|---|---|---|
+| `M1_HOME` | 置き場所 | `<ホーム>/m1dev` |
+| `M1_PG_BIN` | PostgreSQLの `bin`（`psql`・`pg_ctl` のある場所） | PATH の `psql` のある場所 |
+| `M1_PGPORT` | M1専用PostgreSQLのポート | `54330` |
+| `M1_PGDATA` | PostgreSQLのデータフォルダ | `<M1_HOME>/data` |
+| `M1_PGPASS_FILE` | PostgreSQL管理者のパスワードのファイル | `<M1_HOME>/pgpass.txt` |
+| `M1_APP_PASS_FILE` | アプリ用ロールのパスワードのファイル（なければ作る） | `<M1_HOME>/apppass.txt` |
+| `M1_CODE_KEY_FILE` | 担当者コードの鍵のファイル（なければ作る） | `<M1_HOME>/code_hmac.key` |
+| `M1_ACCOUNTS_DIR` | 架空アカウントのパスワードのファイルの置き場所 | `<M1_HOME>` |
+
+環境ごとの設定は、`$M1_HOME/env.local.sh` に書けます（例：`export M1_PG_BIN=/path/to/pgsql/bin`）。
+
+初回の準備（PostgreSQLのデータフォルダの作成と、`pgpass.txt` の用意は、手動です）：
+```bash
+mkdir -p "$M1_HOME"                       # 置き場所
+echo '好きなパスワード' > "$M1_HOME/pgpass.txt"
+initdb -D "$M1_HOME/data" -U postgres --pwfile="$M1_HOME/pgpass.txt" -E UTF8   # M1専用のクラスターを作る
+```
 ```bash
 cd m1
 npm install
-bash scripts/build_db.sh m1_proto      # DBの構築
-node scripts/seed.mjs m1_proto         # 架空の初期データ
-bash scripts/dev_up.sh                 # DBと画面サーバーを起動 → http://127.0.0.1:8787/
+bash scripts/dev_up.sh                    # PostgreSQLと画面サーバーを起動（初回は、先に、下の2行のためにPostgreSQLだけ起動しておく）
+bash scripts/build_db.sh m1_proto         # DBの構築
+node scripts/seed.mjs m1_proto            # 架空の初期データ
 ```
-開発用に、ログイン画面のボタンから、パスワードなしで入れます（`M1_DEV_NOAUTH`。**ローカル限定。公開しないでください**）。
+画面：http://127.0.0.1:8787/ 　開発用に、ログイン画面のボタンから、パスワードなしで入れます（`M1_DEV_NOAUTH`。**ローカル限定。公開しないでください**）。
+
+> Windows（Git Bash）で動作を確認しています。macOS・Linuxは、未確認です。上の「初回の準備」の手順も、作者の環境では、すでに用意済みのため、まっさらな環境での通しの確認は、していません。
 
 ## 試験
 ```bash

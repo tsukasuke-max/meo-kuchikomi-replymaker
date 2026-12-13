@@ -8,6 +8,7 @@ import { analyzeReview, generateCandidates } from '../server/stub_ai_v1.mjs';
 import { analyzeReviewV2 } from '../server/analysis_v2.mjs';
 import { generateV2 } from '../server/generator_v2.mjs';
 import { checkSet, CHECKER_VERSION } from '../server/quality_check.mjs';
+import { PG_PORT, PGPASS_FILE, readSecret } from '../config.mjs';
 
 const __dir = path.dirname(fileURLToPath(import.meta.url));
 const CASEFILE = process.argv[2] || 'quality_cases.json'; const TAG = process.argv[3] || 'eval';
@@ -17,7 +18,7 @@ const STORES = {
   ramen: { profile: { tone: 'polite', signoff: 'またのご来店を心よりお待ちしております。', ng_words: [] }, facts: [] },
 };
 // 重大案件・事実確認の規則（DBの規則表。M1専用DB・架空データ）
-const su = new pg.Client({ host: 'localhost', port: 54330, user: 'postgres', password: fs.readFileSync('C:/Users/info/m1dev/pgpass.txt', 'utf8').trim(), database: process.env.M1_DB || 'm1_proto' });
+const su = new pg.Client({ host: 'localhost', port: PG_PORT, user: 'postgres', password: readSecret(PGPASS_FILE), database: process.env.M1_DB || 'm1_proto' });
 await su.connect();
 const severe = (await su.query('select code, keyword from severe_rules')).rows, factw = (await su.query('select keyword from fact_check_words')).rows.map(r => r.keyword);
 await su.end();
