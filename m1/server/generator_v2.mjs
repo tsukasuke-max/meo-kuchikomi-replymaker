@@ -97,19 +97,31 @@ function sentencesFor(ctx, approach, tone, seed) {
 }
 
 // 店舗のキーワード（分類：地域／商品・メニュー／利用シーン／特徴・強み）から、返信に添える1文を作る。
-// 口コミに出てくる語を優先し、なければ、口コミごとに順に選ぶ。事実を作らない（店舗が登録した語を、案内の形で使うだけ）。
+// 方針：口コミの文脈に関係があるときだけ入れる（口コミに、その語、または、その場面を表す言葉が出ているとき）。関係がなければ、入れない。
+//   入れるのは、最大1語・1文。事実を作らない（店舗が登録した語を、口コミの話題に結びつけて使うだけ）。
+const SCENE_HINT = [
+  [/女子会|女子|友達|友人|ママ友|仲間/, ['女子会', '友達', '友人']],
+  [/記念日|誕生日|お祝い|アニバーサリー|プロポーズ|結婚/, ['記念日', '誕生日', 'お祝い', 'アニバーサリー']],
+  [/デート|彼氏|彼女|夫婦|カップル/, ['デート', 'カップル', '夫婦']],
+  [/家族|子供|子ども|お子様|赤ちゃん/, ['家族', 'ファミリー', '子連れ', 'お子様']],
+  [/接待|会食|打ち上げ|歓迎会|送別会|宴会|会社/, ['接待', '会食', '宴会', '歓送迎会']],
+];
+const FEATURE_HINT = [[/個室|プライベート|周りを気にせず/, ['個室']], [/駅近|駅から|近くて|アクセス/, ['駅近', 'アクセス']], [/落ち着|静か|ゆっくり|くつろ/, ['落ち着', '静か', 'ゆっくり', '隠れ家']], [/テラス|景色|眺め|夜景/, ['テラス', '景色', '眺め', '夜景']]];
+function related(list, body, hints) {
+  for (const w of list) if (body.includes(w)) return w;                                  // 口コミに、そのままある
+  for (const [re, keys] of hints) if (re.test(body)) { const w = list.find(x => keys.some(k => x.includes(k))); if (w) return w; }   // 口コミの場面と、関係がある
+  return null;
+}
 function keywordSentence(kw, body, seed, a, already = '') {
-  if (!kw || typeof kw !== 'object') return null;
-  const choose = (cat) => { const l = (kw[cat] || []).filter(w => w && !already.includes(w)); if (!l.length) return null; return l.find(w => body.includes(w)) || l[seed % l.length]; };   // 返信にすでにある語は、重ねない
-  const r = choose('地域'), p = choose('商品・メニュー'), s = choose('利用シーン'), f = choose('特徴・強み');
-  const neg = (a.sentiment === 'negative');
-  if (neg) return null;
-  if (r && p) return { hit: p, text: `${r}にお越しの際は、ぜひ${p}をお楽しみください。` };
-  if (r && s) return { hit: s, text: `${r}での${s}にも、ぜひご利用ください。` };
-  if (p) return { hit: p, text: `ぜひまた、${p}をお楽しみください。` };
-  if (s) return { hit: s, text: `${s}にも、ぜひご利用ください。` };
-  if (f) return { hit: f, text: `これからも、${f}を大切にしてまいります。` };
-  if (r) return { hit: r, text: `${r}にお越しの際は、ぜひお立ち寄りください。` };
+  if (!kw || typeof kw !== 'object' || a.sentiment === 'negative') return null;
+  const ok = (cat) => (kw[cat] || []).filter(w => w && !already.includes(w));
+  const p = related(ok('商品・メニュー'), body, []), s = related(ok('利用シーン'), body, SCENE_HINT);
+  const f = related(ok('特徴・強み'), body, FEATURE_HINT), r = related(ok('地域'), body, []);
+  const V = (arr) => arr[seed % arr.length];
+  if (p) return { hit: p, text: V([`${p}を気に入っていただけて、何よりです。`, `${p}をお楽しみいただけて、嬉しいです。`]) };
+  if (s) return { hit: s, text: V([`${s}のひとときに、ご利用いただけて嬉しいです。`, `${s}でのご利用、嬉しく思います。`]) };
+  if (f) { const g = f.replace(/(あり|有り|完備|あります)$/, ''); return { hit: f, text: V([`${g}という点を、気に入っていただけて嬉しいです。`, `${g}の点を、お楽しみいただけて何よりです。`]) }; }
+  if (r) return { hit: r, text: V([`${r}での時間を、お楽しみいただけて嬉しいです。`, `${r}まで足をお運びいただき、ありがとうございます。`]) };
   return null;
 }
 
@@ -147,7 +159,7 @@ export function generateV2(ctx, { useLearning, attempt = 0 }) {
     if (['praise_specific', 'praise_brief', 'request'].includes(P) && approach !== 'concise') {   // 使う語句：称賛・要望の返信にだけ追加（苦情・質問・混在・情報不足には追加しない）
       for (const it of items) if (it.kind === 'use_phrase' && !sents.some(s => s.includes(it.content))) { sents.push(it.content.endsWith('。') ? it.content : it.content + '。'); used.push(it.id); }
     }
-    if (approach !== 'concise' && !sensitive && !(lenShort && used.includes(lenShort.id)) && !(P === 'brief' && a.cautious) && ['praise_specific', 'praise_brief', 'brief', 'request'].includes(P)) {
+    if (approach === 'specific' && !sensitive && !(lenShort && used.includes(lenShort.id)) && !(P === 'brief' && a.cautious) && ['praise_specific', 'praise_brief', 'brief'].includes(P)) {
       const ks = keywordSentence(profile.keywords, ctx.review.body, seed, a, sents.join(''));   // 店舗のキーワード：称賛・要望の返信にだけ、1文、自然に織り込む（苦情・質問・混在には入れない）
       if (ks) sents.push(ks.text);
     }
