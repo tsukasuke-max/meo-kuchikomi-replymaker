@@ -12,5 +12,6 @@ for f in 10_tables 20_helpers_triggers 30_rpc 40_access 50_auto_normal 60_self_a
 # アプリ用の接続ロール（ログイン可。利用者ロール authenticated に SET ROLE して操作する。スーパーユーザー・RLS迂回なし）
 APPPASS="$(cat "$M1_APP_PASS_FILE" 2>/dev/null || (mkdir -p "$(dirname "$M1_APP_PASS_FILE")"; head -c 18 /dev/urandom | base64 | tr -d '/+=' | tee "$M1_APP_PASS_FILE"))"
 psqlm1 -d $DB -q -c "do \$\$ begin if not exists (select 1 from pg_roles where rolname='m1_app') then create role m1_app login nosuperuser nocreatedb nocreaterole noinherit nobypassrls; end if; end \$\$" -c "alter role m1_app password '$APPPASS'"
+psqlm1 -d $DB -q -c "alter role m1_app set lc_messages = 'C'"   # DBのエラー文言を英語に固定（サーバー・試験が、文言で判定するため。OSのロケールに依存させない。ロールごとの設定は、管理者が設定すれば、一般ロールにも効く）
 psqlm1 -d $DB -q -c "grant authenticated to m1_app" -c "grant usage on schema public to m1_app" -c "grant execute on function m1_login_lookup(text) to m1_app" -c "grant execute on function m1_resolve_url(text), m1_resolve_code(text), m1_staff_in_client(uuid, uuid), m1_session_valid(uuid, uuid, uuid), m1_record_access(uuid, uuid, text) to m1_app"
 echo "built $DB"

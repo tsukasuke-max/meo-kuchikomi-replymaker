@@ -17,7 +17,7 @@ const WEB = path.join(__dir, '..', 'web');
 const PORT = Number(process.env.M1_PORT_HTTP || 8787);
 const HOST = '127.0.0.1';
 const DB = {
-  host: 'localhost', options: '-c lc_messages=C', port: PG_PORT, database: process.env.M1_DB || 'm1_proto', user: 'm1_app',
+  host: 'localhost', port: PG_PORT, database: process.env.M1_DB || 'm1_proto', user: 'm1_app',
   password: process.env.M1_APP_PASS || readSecret(APPPASS_FILE),
 };
 if (!['localhost', '127.0.0.1'].includes(DB.host)) throw new Error('M1は、ローカルDB以外には接続しません');

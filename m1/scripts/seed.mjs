@@ -15,7 +15,7 @@ const HISTORY = !process.argv.includes('--no-history');
 const ACCOUNTS_FILE = accountsFile(DBNAME);   // アカウントごとのランダムなパスワード（リポジトリ外・ローカルのみ。README・コードに、パスワードを書かない）
 const PASSWORDS = {};
 const su = new pg.Client({ host: 'localhost', options: '-c lc_messages=C', port: PG_PORT, user: 'postgres', password: readSecret(PGPASS_FILE), database: DBNAME });
-const app = new pg.Pool({ host: 'localhost', options: '-c lc_messages=C', port: PG_PORT, user: 'm1_app', password: readSecret(APPPASS_FILE), database: DBNAME, max: 4 });
+const app = new pg.Pool({ host: 'localhost', port: PG_PORT, user: 'm1_app', password: readSecret(APPPASS_FILE), database: DBNAME, max: 4 });
 await su.connect();
 
 const ids = {};
