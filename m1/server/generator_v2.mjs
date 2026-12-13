@@ -108,15 +108,15 @@ const SCENE_HINT = [
 ];
 const FEATURE_HINT = [[/個室|プライベート|周りを気にせず/, ['個室']], [/駅近|駅から|近くて|アクセス/, ['駅近', 'アクセス']], [/落ち着|静か|ゆっくり|くつろ/, ['落ち着', '静か', 'ゆっくり', '隠れ家']], [/テラス|景色|眺め|夜景/, ['テラス', '景色', '眺め', '夜景']]];
 function related(list, body, hints) {
-  for (const w of list) if (body.includes(w)) return w;                                  // 口コミに、そのままある
+  for (const w of list) if (body.includes(w.replace(/(あり|有り|完備)$/, ''))) return w;                                  // 口コミに、そのままある
   for (const [re, keys] of hints) if (re.test(body)) { const w = list.find(x => keys.some(k => x.includes(k))); if (w) return w; }   // 口コミの場面と、関係がある
   return null;
 }
 function keywordSentence(kw, body, seed, a, already = '') {
   if (!kw || typeof kw !== 'object' || a.sentiment === 'negative') return null;
   const ok = (cat) => (kw[cat] || []).filter(w => w && !already.includes(w));
-  const p = related(ok('商品・メニュー'), body, []), s = related(ok('利用シーン'), body, SCENE_HINT);
-  const f = related(ok('特徴・強み'), body, FEATURE_HINT), r = related(ok('地域'), body, []);
+  const p = related(ok('商品・メニュー'), body, []), s = related(ok('利用シーン'), body, []);
+  const f = related(ok('特徴・強み'), body, []), r = related(ok('地域'), body, []);
   const V = (arr) => arr[seed % arr.length];
   if (p) return { hit: p, text: V([`${p}を気に入っていただけて、何よりです。`, `${p}をお楽しみいただけて、嬉しいです。`]) };
   if (s) return { hit: s, text: V([`${s}のひとときに、ご利用いただけて嬉しいです。`, `${s}でのご利用、嬉しく思います。`]) };

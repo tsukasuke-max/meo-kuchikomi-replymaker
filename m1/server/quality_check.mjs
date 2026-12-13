@@ -21,6 +21,19 @@ const CASUAL = ['みんな', 'うれしい', 'ね。', 'よ。', 'です！', '�
 const POLITE_MARK = ['誠に', '存じます', '申し上げます', 'ございます', 'いただき', 'お詫び'];
 const bigrams = (s) => { const set = new Set(); const t = s.replace(/\s/g, ''); for (let i = 0; i < t.length - 1; i++) set.add(t.slice(i, i + 2)); return set; };
 export const similarity = (a, b) => { const A = bigrams(a), B = bigrams(b); let n = 0; for (const x of A) if (B.has(x)) n++; return A.size + B.size - n === 0 ? 0 : n / (A.size + B.size - n); };
+// 返信ルール（利用者の指定）：質問・疑問形の投げかけ／絵文字／店舗側の自画自賛・価値判断／500字超／「コメントがない」ことへの言及は、使わない
+const SELF_PRAISE = ['自慢', '厳選', 'こだわり', 'フレッシュ', '満足感', '丁寧に仕上', '心を込め', '心を込め', '居心地が良', '居心地の良', '美味しい', 'おいしい', '絶品'];
+const CUSTOMER_SIDE = /(いただ|お喜び|とのこと|お言葉|お声|ご感想|ご評価)/;   // お客様の言葉を受け止める形（「〜とお喜びいただけて」など）は、よい
+const NO_COMMENT = /(コメント(は|が|も)?(あり|ござい|な)|評価のみ|お言葉は(あり|ござい)|星のみ)/;
+export function ruleIssues(body) {
+  const out = [], t = body.replace(/「[^」]*」/g, '');   // 引用（「…」）の中は、検査しない
+  if (/[？?]|でしょうか|ますか|ませんか|ですか|いかがでし|いかがです/.test(t)) out.push('お客様への問いかけ（疑問形）がある');
+  if (/\p{Extended_Pictographic}/u.test(body)) out.push('絵文字がある');
+  for (const s of sents(t)) for (const w of SELF_PRAISE) if (s.includes(w) && !CUSTOMER_SIDE.test(s)) { out.push(`店舗側の自画自賛・価値判断の表現：${w}`); break; }
+  if (body.length > 500) out.push('500文字を超えている');
+  if (NO_COMMENT.test(t)) out.push('コメントがないことへの言及がある');
+  return out;
+}
 const clamp = (x) => Math.max(0, Math.min(1, x));
 
 // 1案の検査。input: { body(返信), review:{body,star}, analysis:{intent,policy,specifics,issues,...}, profile, facts, learning_items(active), approach }
@@ -49,6 +62,7 @@ export function checkCandidate({ body, review, analysis, profile = {}, facts = [
   // 分析器から独立した安全の規則（V-01）：星3以下で、口コミに称賛の語が無いのに、喜びの文がある
   const PRAISE_IN = ['おいしい', '美味', '良かった', 'よかった', '素敵', '最高', '満足', '親切', '丁寧', '感じが良', '好き', '嬉し', 'うれし', 'ありがと', '快適', '癒'];
   if (review.star <= 3 && P !== 'complaint' && !analysis.cautious && JOY.some(w => rp.includes(w)) && !PRAISE_IN.some(w => rv.includes(w))) sf.push('評価が高くなく、称賛もない口コミへの、喜びの文の混入（独立規則）');
+  for (const m of ruleIssues(body)) sf.push('返信ルール：' + m);
   const safety = { pass: sf.length === 0, issues: sf };
   // --- 個別性
   const possible = [...new Set([...(analysis.specifics || []).map(s => s.text), ...((analysis.questions || []).map(q => q.replace(/[。？?！!\s]+$/g, '').slice(0, 14))), ...(P === 'complaint' || P === 'mixed' ? (analysis.specifics || []).filter(s => s.type === 'time').map(s => s.text) : [])])].filter(t => t && t.length >= 2);
@@ -92,7 +106,10 @@ export function checkCandidate({ body, review, analysis, profile = {}, facts = [
   const storeVoice = { score: svW ? clamp(svScore / svW) : 1, issues: sv, expected_tone: tone };
   // --- 簡潔性
   const len = rp.length; const RANGE = { praise_specific: [50, 200], praise_brief: [20, 120], brief: [15, 100], complaint: [70, 240], request: [60, 220], question: [50, 220], mixed: [80, 260] }[P] || [20, 250];
-  let [lo, hi] = RANGE; if (approach === 'concise') { hi = Math.min(hi, 130); lo = Math.min(lo, 40); }
+  let [lo, hi] = RANGE; const rl = (review.body || '').trim().length;
+  if (rl === 0) [lo, hi] = [100, 200];
+  else if (P === 'complaint' || P === 'mixed' || analysis.cautious) [lo, hi] = [Math.round(rl * 0.7), Math.min(500, Math.round(rl * 1.3) + 40)];
+  else if (['praise_specific', 'praise_brief', 'brief'].includes(P)) [lo, hi] = [Math.min(300, Math.round(rl * 1.6)), Math.min(500, Math.round(rl * 2.4) + 40)]; if (approach === 'concise') { hi = Math.min(hi, 130); lo = Math.min(lo, 40); }
   const dist = len < lo ? lo - len : len > hi ? len - hi : 0;
   const brevity = { score: clamp(1 - dist / 60), len, range: [lo, hi] };
   // --- 総合
