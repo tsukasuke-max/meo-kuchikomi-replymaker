@@ -5,7 +5,7 @@ import { PG_PORT, PGPASS_FILE, readSecret } from '../config.mjs';
 const D = path.dirname(fileURLToPath(import.meta.url));
 const NEW_S = ['お腹を壊','おなかを壊','お腹をこわ','おなかをこわ','体調を崩','体調が悪','気分が悪','吐き気','嘔吐','衛生面が心配','衛生面に問題','衛生面が気','衛生的でな','衛生管理が悪','衛生管理がずさん','衛生管理が甘','お腹壊','おなか壊','腹を壊','お腹が痛','おなかが痛','お腹を下','気持ち悪くな','具合が悪','吐いてしま','衛生面が不安','不潔'];
 const NEW_F = ['書いてあったのに','書いてあるのに','書かれていたのに','記載と違','表示と違','情報と違','ホームページと違','サイトと違','閉まっていた','閉まっていました','閉まってました','やっていなかった','営業していなかった','開いていなかった','閉まってた','やってなかった','開いてなかった','営業していませんでした','営業してませんでした','HPと違','写真と違','載っていたのに'];
-const c = new pg.Client({ host: 'localhost', port: PG_PORT, user: 'postgres', password: readSecret(PGPASS_FILE), database: process.env.M1_DB || 'm1_proto' }); await c.connect();
+const c = new pg.Client({ host: 'localhost', options: '-c lc_messages=C', port: PG_PORT, user: 'postgres', password: readSecret(PGPASS_FILE), database: process.env.M1_DB || 'm1_proto' }); await c.connect();
 const sev = (await c.query('select code, keyword from severe_rules')).rows, fw = (await c.query('select keyword from fact_check_words')).rows.map(r => r.keyword); await c.end();
 const hold = (b, old) => sev.some(r => b.includes(r.keyword) && !(old && NEW_S.includes(r.keyword))) ? 'severe' : fw.some(w => b.includes(w) && !(old && NEW_F.includes(w))) ? 'fact' : null;
 const must = [['お腹壊しました。衛生的に大丈夫ですか。','severe'],['お腹が痛くなりました。','severe'],['気持ち悪くなって帰りました。','severe'],['HPと違って、日曜は閉まってました。','fact'],['営業していませんでした。','fact'],['食べた後にお腹を壊しました。衛生面が心配です。', 'severe'], ['ホームページには23時まで営業と書いてあったのに、22時で閉まっていました。', 'fact'], ['料理を食べてから体調を崩しました。', 'severe'], ['吐き気がして気分が悪くなりました。', 'severe'], ['サイトの記載と違って、日曜は閉まっていました。', 'fact']];

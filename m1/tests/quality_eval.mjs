@@ -18,7 +18,7 @@ const STORES = {
   ramen: { profile: { tone: 'polite', signoff: 'またのご来店を心よりお待ちしております。', ng_words: [] }, facts: [] },
 };
 // 重大案件・事実確認の規則（DBの規則表。M1専用DB・架空データ）
-const su = new pg.Client({ host: 'localhost', port: PG_PORT, user: 'postgres', password: readSecret(PGPASS_FILE), database: process.env.M1_DB || 'm1_proto' });
+const su = new pg.Client({ host: 'localhost', options: '-c lc_messages=C', port: PG_PORT, user: 'postgres', password: readSecret(PGPASS_FILE), database: process.env.M1_DB || 'm1_proto' });
 await su.connect();
 const severe = (await su.query('select code, keyword from severe_rules')).rows, factw = (await su.query('select keyword from fact_check_words')).rows.map(r => r.keyword);
 await su.end();

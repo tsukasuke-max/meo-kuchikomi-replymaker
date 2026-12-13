@@ -18,7 +18,7 @@ const rec = (grp, name, ok, detail = '') => { results.push({ grp, name, ok, deta
 // 1) 専用DBの構築と初期データ
 execFileSync('bash', [path.join(M1, 'scripts', 'build_db.sh'), DBN], { stdio: 'ignore' });
 execFileSync('node', [path.join(M1, 'scripts', 'seed.mjs'), DBN], { stdio: 'ignore', cwd: M1 });
-const su = new pg.Client({ host: 'localhost', port: PG_PORT, user: 'postgres', password: readSecret(PGPASS_FILE), database: DBN });
+const su = new pg.Client({ host: 'localhost', options: '-c lc_messages=C', port: PG_PORT, user: 'postgres', password: readSecret(PGPASS_FILE), database: DBN });
 await su.connect();
 // 2) 専用サーバー
 const srv = spawn('node', [path.join(M1, 'server', 'server.mjs')], { env: { ...process.env, M1_DB: DBN, M1_PORT_HTTP: String(PORT), M1_ALLOW_OPERATOR_LOGIN: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });

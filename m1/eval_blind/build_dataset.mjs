@@ -14,7 +14,7 @@ const STORES = {
     learning: [{ id: 'a1', kind: 'avoid_phrase', content: 'スタッフへのお言葉、みんなの励みになります。' }, { id: 'u1', kind: 'use_phrase', content: 'ぜひまたお顔を見せてくださいね。' }] },
   ramen: { name: 'ラーメンB（架空）', profile: { tone: 'polite', signoff: 'またのご来店を心よりお待ちしております。', ng_words: [] }, facts: [],
     learning: [{ id: 'u2', kind: 'use_phrase', content: 'またのお越しを楽しみにしております。' }] } };
-const su = new pg.Client({ host: 'localhost', port: PG_PORT, user: 'postgres', password: readSecret(PGPASS_FILE), database: 'm1_proto' });
+const su = new pg.Client({ host: 'localhost', options: '-c lc_messages=C', port: PG_PORT, user: 'postgres', password: readSecret(PGPASS_FILE), database: 'm1_proto' });
 await su.connect();
 const severe = (await su.query('select code, keyword from severe_rules')).rows, factw = (await su.query('select keyword from fact_check_words')).rows.map(r => r.keyword); await su.end();
 const holdOf = (b) => severe.find(r => b.includes(r.keyword))?.code ? 'severe' : factw.some(w => b.includes(w)) ? 'fact' : null;
