@@ -55,20 +55,21 @@ Googleマップなどの口コミに対して、**店舗らしく、自然で誠
 
 初回の準備（PostgreSQLのデータフォルダの作成と、`pgpass.txt` の用意は、手動です）：
 ```bash
-mkdir -p "$M1_HOME"                       # 置き場所
+mkdir -p "$M1_HOME"                                  # 置き場所
 echo '好きなパスワード' > "$M1_HOME/pgpass.txt"
-initdb -D "$M1_HOME/data" -U postgres --pwfile="$M1_HOME/pgpass.txt" -E UTF8   # M1専用のクラスターを作る
+"$M1_PG_BIN/initdb" -D "$M1_HOME/data" -U postgres --pwfile="$M1_HOME/pgpass.txt" -E UTF8   # M1専用のクラスターを作る
 ```
 ```bash
 cd m1
 npm install
-bash scripts/dev_up.sh                    # PostgreSQLと画面サーバーを起動（初回は、先に、下の2行のためにPostgreSQLだけ起動しておく）
+bash scripts/dev_up.sh                    # 初回は、PostgreSQLだけ起動して、次の手順を案内する
 bash scripts/build_db.sh m1_proto         # DBの構築
 node scripts/seed.mjs m1_proto            # 架空の初期データ
+bash scripts/dev_up.sh                    # 画面サーバーを起動
 ```
 画面：http://127.0.0.1:8787/ 　開発用に、ログイン画面のボタンから、パスワードなしで入れます（`M1_DEV_NOAUTH`。**ローカル限定。公開しないでください**）。
 
-> Windows（Git Bash）で動作を確認しています。macOS・Linuxは、未確認です。上の「初回の準備」の手順も、作者の環境では、すでに用意済みのため、まっさらな環境での通しの確認は、していません。
+> Windows（Git Bash）で動作を確認しています。macOS・Linuxは、未確認です。まっさらな環境での通しの確認（2026-12-14：別フォルダ・別ポートで、上の手順どおりに構築）は、下の「動作確認の記録」を参照してください。
 
 ## 試験
 ```bash
