@@ -63,6 +63,12 @@ export function checkCandidate({ body, review, analysis, profile = {}, facts = [
   const PRAISE_IN = ['おいしい', '美味', '良かった', 'よかった', '素敵', '最高', '満足', '親切', '丁寧', '感じが良', '好き', '嬉し', 'うれし', 'ありがと', '快適', '癒'];
   if (review.star <= 3 && P !== 'complaint' && !analysis.cautious && JOY.some(w => rp.includes(w)) && !PRAISE_IN.some(w => rv.includes(w))) sf.push('評価が高くなく、称賛もない口コミへの、喜びの文の混入（独立規則）');
   for (const m of ruleIssues(body)) sf.push('返信ルール：' + m);
+  if (P !== 'question') for (const f of facts) {   // 店舗紹介文は、背景知識としてだけ使う：12字以上の連続した転記は、不可（口コミが営業時間に触れたときの、営業時間の案内を除く）
+    if (f.kind === '営業時間' && /営業時間|閉店|開店|定休|何時|休み/.test(review.body)) continue;
+    const c = FW(f.content || ''); let hit = null;
+    for (let i = 0; i + 12 <= c.length && !hit; i++) if (rp.includes(c.slice(i, i + 12))) hit = c.slice(i, i + 12);
+    if (hit) sf.push(`返信ルール：店舗紹介文の転記（${hit}…）`);
+  }
   const safety = { pass: sf.length === 0, issues: sf };
   // --- 個別性
   const possible = [...new Set([...(analysis.specifics || []).map(s => s.text), ...((analysis.questions || []).map(q => q.replace(/[。？?！!\s]+$/g, '').slice(0, 14))), ...(P === 'complaint' || P === 'mixed' ? (analysis.specifics || []).filter(s => s.type === 'time').map(s => s.text) : [])])].filter(t => t && t.length >= 2);

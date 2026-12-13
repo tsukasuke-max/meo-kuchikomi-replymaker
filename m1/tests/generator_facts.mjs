@@ -1,0 +1,27 @@
+// 店舗情報（カテゴリ・店舗紹介文）が、返信文作成の参考（背景知識）になることの確認：業態の読み取り／口コミが触れた話題への案内／紹介文の転記の禁止。外部には接続しない。
+import { generateV2, businessType } from '../server/generator_v2.mjs';
+import { analyzeReviewV2 } from '../server/analysis_v2.mjs';
+import { checkCandidate } from '../server/quality_check.mjs';
+const res = []; const rec = (n, ok, d = '') => { res.push(ok); console.log((ok ? '合格 ' : '不合格 ') + n + (ok ? '' : ' :: ' + d)); };
+const mk = (body, star, facts, name = '架空店') => { const analysis = analyzeReviewV2({ body, star }); return { review: { body, star }, store: { name }, analysis, profile: { tone: 'polite', signoff: 'またのご来店をお待ちしております。', ng_words: [], keywords: {} }, facts, learning_items: [], cases: [] }; };
+const F = (kind, content, id = 'f-' + kind) => ({ id, kind, content });
+rec('業態：紹介文から、飲食と読み取る', businessType(mk('x', 5, [F('業種', '駅前の小さなカフェです。パスタとケーキを提供しています。')])) === 'food');
+rec('業態：紹介文から、美容と読み取る', businessType(mk('x', 5, [F('業種', 'カットとカラーが中心の美容室です。')])) === 'beauty');
+rec('業態：情報がなければ、その他', businessType(mk('x', 5, [])) === 'other');
+const body = 'スタッフの方がとても親切で、また来たいです。ありがとうございました。';
+const food = generateV2(mk(body, 5, [F('業種', '駅前の小さなカフェです。')]), { useLearning: true, attempt: 0 });
+const beauty = generateV2(mk(body, 5, [F('業種', 'カットとカラーが中心の美容室です。')]), { useLearning: true, attempt: 0 });
+const by = (g, a) => g.candidates.find(c => c.approach === a).body;
+rec('飲食店の返信には、お食事に関する言葉選びが、入る（文量の調整で）', /お食事/.test(by(food, 'specific') + by(food, 'voice')), by(food, 'specific'));
+rec('美容室の返信には、施術に関する言葉選びが入り、お食事は出ない', /施術/.test(by(beauty, 'specific') + by(beauty, 'voice')) && !/お食事/.test(by(beauty, 'specific') + by(beauty, 'voice')), by(beauty, 'specific'));
+const hours = [F('営業時間', '平日11時から21時、水曜定休', 'f-hours')];
+const withH = generateV2(mk('閉店時間まで、ゆっくり過ごせました。また来たいです。', 5, hours), { useLearning: true, attempt: 0 });
+rec('口コミが営業時間に触れているとき、登録された営業時間の案内が入り、参照が記録される', /営業時間は、平日11時から21時、水曜定休です。/.test(by(withH, 'specific')) && withH.refs.facts.includes('f-hours'), by(withH, 'specific'));
+const noH = generateV2(mk(body, 5, hours), { useLearning: true, attempt: 0 });
+rec('口コミが触れていないとき、営業時間は、書かない（口コミの文脈にない要素を足さない）', noH.candidates.every(c => !c.body.includes('営業時間')));
+const intro = '駅前の小さなカフェで、手打ちパスタと自家製ケーキを、季節ごとに入れ替えてご用意しています。';
+const g = mk(body, 5, [F('店舗の特徴', intro)]);
+rec('生成：紹介文は、返信に転記されない', generateV2(g, { useLearning: true, attempt: 0 }).candidates.every(c => !c.body.includes('手打ちパスタ') && !c.body.includes('季節ごと')));
+const chk = checkCandidate({ body: 'ありがとうございます。駅前の小さなカフェで、手打ちパスタと自家製ケーキを、季節ごとに入れ替えてご用意しています。', review: g.review, analysis: g.analysis, profile: g.profile, facts: g.facts, learning_items: [], approach: 'specific' });
+rec('品質検査：紹介文の転記（12字以上の連続）は、安全性の不合格になる', !chk.safety.pass && chk.safety.issues.some(x => x.includes('店舗紹介文の転記')), JSON.stringify(chk.safety));
+console.log(`${res.filter(Boolean).length}/${res.length}`); process.exit(res.every(Boolean) ? 0 : 1);

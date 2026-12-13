@@ -200,7 +200,7 @@ const generateHandler = async ({ c, params, body }) => {
   const n = (await one(c, `select count(*)::int as n from reply_candidate_sets where review_id = $1 and mode = 'with_learning' and revision_id = $2`, [params.id, ctx.review.revision_id])).n;
   const analysis = analyzeReviewV2({ body: ctx.review.body, star: ctx.review.star });                // ① 口コミ理解（返信方針の決定を含む）
   const kwRow = await one(c, 'select keywords from store_profiles where store_id = $1', [ctx.store.id]);   // 店舗のキーワード（分類ごと）。返信に、自然に織り込む
-  const gctx = { review: ctx.review, analysis, profile: ctx.profile ? { ...ctx.profile, keywords: kwRow?.keywords || {} } : ctx.profile,facts: ctx.facts, learning_items: ctx.learning_items, cases: ctx.cases };
+  const gctx = { review: ctx.review, store: ctx.store, analysis, profile: ctx.profile ? { ...ctx.profile, keywords: kwRow?.keywords || {} } : ctx.profile,facts: ctx.facts, learning_items: ctx.learning_items, cases: ctx.cases };
   const withL = generateV2(gctx, { useLearning: true, attempt: n });                                   // ⑤ 3案（学習あり：activeの項目だけ、方針に適合する範囲で適用）
   const qin = { review: ctx.review, analysis, profile: gctx.profile || {},facts: ctx.facts, learning_items: ctx.learning_items };   // ⑥ 独立した品質検査（生成器の内部を参照しない）
   const chkL = checkSet(withL.candidates, qin);

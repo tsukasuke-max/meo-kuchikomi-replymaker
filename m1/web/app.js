@@ -433,7 +433,7 @@ async function settings() {
   <label for="pt3">避けたい表現（禁止語。カンマ区切り。返信に含まれる文は除かれ、機械検査で要修正になります）</label><input type="text" id="pt3" value="${esc((p?.ng_words || []).join(','))}" ${edit ? '' : 'disabled'}>
   ${edit ? '<p><button data-act="save-profile">保存</button></p>' : '<p class="sub">登録・変更は、品質責任者・統括管理者のみです。</p>'}</div>
   <div class="card"><h2 style="margin-top:0">店舗紹介文（カテゴリ別）</h2>
-  <p class="sub">営業時間と商品・サービスは、質問への回答に使われます。店舗の特徴・接客方針などは、返信を確認する人が参照する情報です（いまの生成はスタブで、これらを文面には使いません）。登録した内容は、追加のみです（修正は、新しい内容を追加してください）。</p>
+  <p class="sub">カテゴリと店舗紹介文は、返信を作るときの背景として参考にします（業態に合う言葉選び。質問への回答。口コミが営業時間に触れたときの営業時間の案内）。紹介文の文面は、返信に書き写しません。口コミに書かれていない内容は、足しません。登録した内容は、追加のみです（修正は、新しい内容を追加してください）。</p>
   ${d.facts.map(f => `<div>・<b>${esc(label(f.kind))}</b>：${esc(f.content)} <span class="badge b-mute">${esc(FSTAT[f.status] || f.status)}</span></div>`).join('') || '<p class="sub">ありません</p>'}
   ${edit ? `<details open><summary>追加</summary><label for="fk">カテゴリ</label><select id="fk">${FACT_KINDS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}<option value="__other">その他（カテゴリを入力）</option></select><input type="text" id="fk2" placeholder="カテゴリ（「その他」のとき）" maxlength="50"><label for="fc">店舗紹介文</label><textarea id="fc" maxlength="300" rows="3" style="min-height:80px" placeholder="お店の特徴・商品・サービス・接客の方針などを、カテゴリごとに書いてください（300字まで）"></textarea><p><button class="sec" data-act="add-fact">追加</button></p></details>` : ''}</div>
   <div class="card"><h2 style="margin-top:0">キーワード</h2><p class="sub">MEO対策で、返信に自然に入れたい言葉を、分類ごとに登録します（各分類10個まで・各30字まで）。称賛・要望への返信に、1文だけ、添えられます（苦情・質問・混在には、入れません）。口コミに出てくる語が、優先されます。</p>

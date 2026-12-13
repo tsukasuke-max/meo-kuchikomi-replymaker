@@ -133,11 +133,20 @@ const FILL = {
   neg: { polite: ['いただいたご指摘は、スタッフ間で共有いたします。', 'ご不便をおかけした点は、運営の見直しの材料として受け止めております。', '同じことを繰り返さないよう、日々の業務の中で、確認を重ねてまいります。', 'お寄せいただいた内容は、今後の対応を考える際の大切な手がかりといたします。'],
          friendly: [] },
 };
-function fillSentences(grp, tone, seed, sents) {
-  const l = (FILL[grp][tone === 'friendly' && grp === 'pos' ? 'friendly' : 'polite'] || []);
+function fillSentences(grp, tone, seed, sents, biz) {
+  const l = [...(grp === 'pos' && tone !== 'friendly' && FILL_BIZ[biz] ? [FILL_BIZ[biz]] : []), ...(FILL[grp][tone === 'friendly' && grp === 'pos' ? 'friendly' : 'polite'] || [])];
   const k = seed % Math.max(1, l.length);
   return [...l.slice(k), ...l.slice(0, k)].filter(x => !sents.some(s => s.includes(x.slice(0, 8))));
 }
+
+// 店舗情報（カテゴリ・店舗紹介文）と店舗名から、業態を読み取る。返信の言葉選びの背景にだけ使い、紹介文の文面は、返信に書き写さない（返信ルール）。
+export function businessType(ctx) {
+  const t = (ctx.facts || []).map(f => f.kind + f.content).join('') + (ctx.store?.name || '');
+  if (/美容|ヘア|サロン|カット|カラー|ネイル|エステ|理容|まつげ|マッサージ|整体/.test(t)) return 'beauty';
+  if (/カフェ|レストラン|食堂|居酒屋|バー|ラーメン|パスタ|ランチ|ディナー|飲食|料理|メニュー|パン|ケーキ|焼肉|寿司|スイーツ|コーヒー|定食/.test(t)) return 'food';
+  return 'other';
+}
+const FILL_BIZ = { food: 'お食事のひとときを、これからも支えられるよう努めてまいります。', beauty: '施術を通じて、日々の暮らしのお役に立てるよう努めてまいります。' };
 
 // 候補3案を作る。useLearning が真のときだけ、active の学習項目・事例を、方針に適合する範囲で適用する（適用したものを refs に記録する）
 export function generateV2(ctx, { useLearning, attempt = 0 }) {
@@ -155,6 +164,7 @@ export function generateV2(ctx, { useLearning, attempt = 0 }) {
     if (matchedFact) refs.facts.push(matchedFact.id);
   }
   const ngWords = profile.ng_words || [];
+  const biz = businessType(ctx);   // 店舗情報から読み取った業態（言葉選びの背景）
   const signoff = profile.signoff || 'またのご来店を心よりお待ちしております。';
   const C = { ...ctx, matchedFact };
   const out = [];
@@ -177,13 +187,19 @@ export function generateV2(ctx, { useLearning, attempt = 0 }) {
       const ks = keywordSentence(profile.keywords, ctx.review.body, seed, a, sents.join(''));   // 店舗のキーワード：称賛・要望の返信にだけ、1文、自然に織り込む（苦情・質問・混在には入れない）
       if (ks) sents.push(ks.text);
     }
+    const hoursFact = (ctx.facts || []).find(x => x.kind === '営業時間' && x.content.length <= 60);
+    if (approach === 'specific' && hoursFact && ['praise_specific', 'praise_brief', 'brief', 'request'].includes(P) && /営業時間|閉店|開店|定休|何時まで|何時から|休みの日/.test(ctx.review.body) && !sents.some(s => s.includes(hoursFact.content))) {
+      sents.push(`営業時間は、${hoursFact.content}です。`); if (!refs.facts.includes(hoursFact.id)) refs.facts.push(hoursFact.id);   // 口コミの話題に直結する案内のみ
+    }
     {   // 文量の調整：口コミ本文があるときだけ。簡潔型・質問・情報不足は、対象外
       const rl = (ctx.review.body || '').trim().length;
       const grp = (P === 'complaint' || P === 'mixed' || a.cautious) ? 'neg' : ['praise_specific', 'praise_brief', 'brief', 'request'].includes(P) ? 'pos' : null;
       if (grp && approach !== 'concise' && rl > 0 && !(lenShort && used.includes(lenShort.id))) {   // 承認済みの学習「文量：短め」があるときは、学習を優先し、足さない
         const target = Math.min(480, grp === 'pos' ? rl * 2 : rl);
         let cur = sents.join('').length + closing.length;
-        for (const fl of fillSentences(grp, tone, seed, sents)) {
+        const bz = grp === 'pos' && tone !== 'friendly' && approach === 'specific' ? FILL_BIZ[biz] : null;   // 店舗情報から読み取った業態に合う言葉選び（背景知識。紹介文の文面ではない）
+        if (bz && !ngWords.some(w => bz.includes(w)) && cur + bz.length <= Math.max(target * 1.7, target + 45)) { sents.push(bz); cur += bz.length; }
+        for (const fl of fillSentences(grp, tone, seed, sents, biz)) {
           if (cur >= target * 0.9 || cur + fl.length > Math.max(target * 1.25, target + 30)) break;
           if (ngWords.some(w => fl.includes(w))) continue;
           sents.push(fl); cur += fl.length;
