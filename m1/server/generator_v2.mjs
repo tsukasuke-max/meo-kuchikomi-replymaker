@@ -125,6 +125,20 @@ function keywordSentence(kw, body, seed, a, already = '') {
   return null;
 }
 
+// 文量の調整（返信ルール）：肯定的な口コミ＝本文の約2倍、否定的な口コミ（苦情・混在・評価が高くない）＝本文と同程度、上限500字。
+// 足りないときだけ、事実を作らない・自画自賛しない・問いかけない・約束しない文を、順に足す（口コミの内容に、新しい要素を足さない）。簡潔型は、短い案として、そのまま。
+const FILL = {
+  pos: { polite: ['いただいたお言葉は、スタッフ全員で共有いたします。', '日々の営業に励むうえで、大きな支えとなります。', 'お寄せいただいたご感想を、今後の運営の参考にしてまいります。', '次回のご来店でも、お役に立てるよう努めてまいります。'],
+         friendly: ['いただいたお言葉は、スタッフみんなで共有しますね。', '日々の営業を続けるうえで、大きな支えになります。', 'お寄せいただいたご感想を、これからの運営の参考にしますね。', '次に来ていただくときも、お役に立てるよう努めますね。'] },
+  neg: { polite: ['いただいたご指摘は、スタッフ間で共有いたします。', 'ご不便をおかけした点は、運営の見直しの材料として受け止めております。', '同じことを繰り返さないよう、日々の業務の中で、確認を重ねてまいります。', 'お寄せいただいた内容は、今後の対応を考える際の大切な手がかりといたします。'],
+         friendly: [] },
+};
+function fillSentences(grp, tone, seed, sents) {
+  const l = (FILL[grp][tone === 'friendly' && grp === 'pos' ? 'friendly' : 'polite'] || []);
+  const k = seed % Math.max(1, l.length);
+  return [...l.slice(k), ...l.slice(0, k)].filter(x => !sents.some(s => s.includes(x.slice(0, 8))));
+}
+
 // 候補3案を作る。useLearning が真のときだけ、active の学習項目・事例を、方針に適合する範囲で適用する（適用したものを refs に記録する）
 export function generateV2(ctx, { useLearning, attempt = 0 }) {
   const a = ctx.analysis, profile = ctx.profile || {}, P = a.policy;
@@ -162,6 +176,19 @@ export function generateV2(ctx, { useLearning, attempt = 0 }) {
     if (approach === 'specific' && !sensitive && !(lenShort && used.includes(lenShort.id)) && !(P === 'brief' && a.cautious) && ['praise_specific', 'praise_brief', 'brief'].includes(P)) {
       const ks = keywordSentence(profile.keywords, ctx.review.body, seed, a, sents.join(''));   // 店舗のキーワード：称賛・要望の返信にだけ、1文、自然に織り込む（苦情・質問・混在には入れない）
       if (ks) sents.push(ks.text);
+    }
+    {   // 文量の調整：口コミ本文があるときだけ。簡潔型・質問・情報不足は、対象外
+      const rl = (ctx.review.body || '').trim().length;
+      const grp = (P === 'complaint' || P === 'mixed' || a.cautious) ? 'neg' : ['praise_specific', 'praise_brief', 'brief', 'request'].includes(P) ? 'pos' : null;
+      if (grp && approach !== 'concise' && rl > 0 && !(lenShort && used.includes(lenShort.id))) {   // 承認済みの学習「文量：短め」があるときは、学習を優先し、足さない
+        const target = Math.min(480, grp === 'pos' ? rl * 2 : rl);
+        let cur = sents.join('').length + closing.length;
+        for (const fl of fillSentences(grp, tone, seed, sents)) {
+          if (cur >= target * 0.9 || cur + fl.length > Math.max(target * 1.25, target + 30)) break;
+          if (ngWords.some(w => fl.includes(w))) continue;
+          sents.push(fl); cur += fl.length;
+        }
+      }
     }
     if (!(approach === 'concise' && P === 'question')) sents.push(closing);   // 質問への簡潔型は、結びを省く
     sents = sents.filter(s => !ngWords.some(w => s.includes(w)));

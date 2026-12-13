@@ -1,0 +1,23 @@
+// 文量の調整（肯定＝本文の約2倍、否定＝同程度、500字以内）が、生成に反映されることの確認（生成器の単体）。外部には接続しない。
+import { generateV2 } from '../server/generator_v2.mjs';
+import { analyzeReviewV2 } from '../server/analysis_v2.mjs';
+import { checkSet } from '../server/quality_check.mjs';
+const mk = (body, star) => { const analysis = analyzeReviewV2({ body, star }); return { analysis, ctx: { review: { body, star }, analysis, profile: { tone: 'polite', signoff: 'またのご来店をお待ちしております。', ng_words: [], keywords: {} }, facts: [], learning_items: [], cases: [] } }; };
+const res = []; const rec = (n, ok, d = '') => { res.push(ok); console.log((ok ? '合格 ' : '不合格 ') + n + (ok ? '' : ' :: ' + d)); };
+const longPos = 'ランチのパスタがとても美味しかったです。スタッフの方も親切で、店内の雰囲気も落ち着いていて、友達とまたゆっくり来たいと思いました。ごちそうさまでした。';
+const shortPos = 'ランチのパスタがとても美味しかったです。スタッフの方も親切でした。';
+const g = (b, s) => { const m = mk(b, s); return { m, out: generateV2(m.ctx, { useLearning: true, attempt: 0 }) }; };
+const a = g(longPos, 5), by = (o, ap) => o.out.candidates.find(c => c.approach === ap).body;
+rec('肯定：長い口コミ（本文の約2倍の目標）の個別対応型が、本文より、十分に長い（1.6倍以上）', by(a, 'specific').length >= longPos.length * 1.6, `${by(a, 'specific').length}字／本文${longPos.length}字`);
+const b = g(shortPos, 5);
+rec('肯定：短い口コミでも、本文の1.4倍以上', by(b, 'specific').length >= shortPos.length * 1.4, `${by(b, 'specific').length}字`);
+rec('簡潔型は、短いまま（個別対応型より短い）', by(a, 'concise').length < by(a, 'specific').length && by(a, 'concise').length <= 130);
+const cmpBody = '料理の提供が遅く、スタッフの対応も悪かったです。何度か声をかけましたが、忙しそうで気づいてもらえませんでした。もう少し改善してほしいです。';
+const c = g(cmpBody, 2);
+rec('否定：苦情の個別対応型は、本文と同程度（0.7〜1.4倍）', by(c, 'specific').length >= cmpBody.length * 0.7 && by(c, 'specific').length <= cmpBody.length * 1.4, `${by(c, 'specific').length}字／本文${cmpBody.length}字`);
+rec('すべての案が、500字以内', [a, b, c].every(x => x.out.candidates.every(y => y.body.length <= 500)));
+rec('足した文を含めても、品質検査（事実性・安全性）の合否に通る', [a, b, c].every(x => checkSet(x.out.candidates, { review: x.m.ctx.review, analysis: x.m.analysis, profile: x.m.ctx.profile, facts: [], learning_items: [] }).results.every(r => r.gatePass)));
+rec('足した文が、重複しない', [a, b, c].every(x => x.out.candidates.every(y => { const s = y.body.split('。').filter(Boolean); return new Set(s).size === s.length; })));
+const q = g('駐車場はありますか？', 4);
+rec('質問は、文量の調整をしない（問いに答える長さのまま）', by(q, 'specific').length <= 130, `${by(q, 'specific').length}字`);
+console.log(`${res.filter(Boolean).length}/${res.length}`); process.exit(res.every(Boolean) ? 0 : 1);
