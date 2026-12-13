@@ -4,7 +4,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<'
 let me = null;
 const MODE = location.pathname.startsWith('/s') ? 'code' : 'admin';   // /s/ ＝通常利用（店舗専用URL＋担当者コード）／それ以外＝管理（ログイン）
 if (MODE === 'code') document.body.classList.add('code');
-const ui = { step: {}, setTab: {}, learningStore: '', queue: false, skipped: new Set() };   // queue：承認の連続処理中
+const ui = { editFact: null, step: {}, setTab: {}, learningStore: '', queue: false, skipped: new Set() };   // queue：承認の連続処理中
 
 async function api(path, method = 'GET', body) {
   const r = await fetch(path, { method, headers: { 'Content-Type': 'application/json', 'X-M1': '1' }, body: method === 'POST' ? JSON.stringify(body || {}) : undefined, credentials: 'same-origin' });
@@ -433,8 +433,8 @@ async function settings() {
   <label for="pt3">避けたい表現（禁止語。カンマ区切り。返信に含まれる文は除かれ、機械検査で要修正になります）</label><input type="text" id="pt3" value="${esc((p?.ng_words || []).join(','))}" ${edit ? '' : 'disabled'}>
   ${edit ? '<p><button data-act="save-profile">保存</button></p>' : '<p class="sub">登録・変更は、品質責任者・統括管理者のみです。</p>'}</div>
   <div class="card"><h2 style="margin-top:0">店舗紹介文（カテゴリ別）</h2>
-  <p class="sub">カテゴリと店舗紹介文は、返信を作るときの背景として参考にします（業態に合う言葉選び。質問への回答。口コミが営業時間に触れたときの営業時間の案内）。紹介文の文面は、返信に書き写しません。口コミに書かれていない内容は、足しません。登録した内容は、追加のみです（修正は、新しい内容を追加してください）。</p>
-  ${d.facts.map(f => `<div>・<b>${esc(label(f.kind))}</b>：${esc(f.content)} <span class="badge b-mute">${esc(FSTAT[f.status] || f.status)}</span></div>`).join('') || '<p class="sub">ありません</p>'}
+  <p class="sub">カテゴリと店舗紹介文は、返信を作るときの背景として参考にします（業態に合う言葉選び。質問への回答。口コミが営業時間に触れたときの営業時間の案内）。紹介文の文面は、返信に書き写しません。口コミに書かれていない内容は、足しません。登録した内容は、「修正」「削除」ができます（変更の履歴は、残ります。反映されるのは、これからの返信です）。</p>
+  ${d.facts.map(f => ui.editFact === f.id && edit ? `<div class="card" style="margin:8px 0"><label for="efk">カテゴリ</label><select id="efk">${[...FACT_KINDS, ...(FACT_KINDS.some(([k]) => k === f.kind) ? [] : [[f.kind, f.kind]])].map(([k, l]) => `<option value="${esc(k)}" ${k === f.kind ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><label for="efc">店舗紹介文</label><textarea id="efc" maxlength="300" rows="3" style="min-height:80px">${esc(f.content)}</textarea><p class="row"><button data-act="save-fact" data-id="${f.id}">保存</button><button class="sec" data-act="cancel-fact">キャンセル</button></p></div>` : `<div class="row" style="align-items:flex-start;flex-wrap:nowrap"><div class="grow" style="min-width:0;overflow-wrap:anywhere">・<b>${esc(label(f.kind))}</b>：${esc(f.content)}${f.status === 'confirmed' ? '' : ` <span class="badge b-mute">${esc(FSTAT[f.status] || f.status)}</span>`}</div>${edit ? `<span class="row" style="flex-wrap:nowrap;flex:0 0 auto"><button class="sec" data-act="edit-fact" data-id="${f.id}" aria-label="${esc(label(f.kind))}を修正">修正</button><button class="sec" data-act="remove-fact" data-id="${f.id}" aria-label="${esc(label(f.kind))}を削除">削除</button></span>` : ''}</div>`).join('') || '<p class="sub">ありません</p>'}
   ${edit ? `<details open><summary>追加</summary><label for="fk">カテゴリ</label><select id="fk">${FACT_KINDS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}<option value="__other">その他（カテゴリを入力）</option></select><input type="text" id="fk2" placeholder="カテゴリ（「その他」のとき）" maxlength="50"><label for="fc">店舗紹介文</label><textarea id="fc" maxlength="300" rows="3" style="min-height:80px" placeholder="お店の特徴・商品・サービス・接客の方針などを、カテゴリごとに書いてください（300字まで）"></textarea><p><button class="sec" data-act="add-fact">追加</button></p></details>` : ''}</div>
   <div class="card"><h2 style="margin-top:0">キーワード</h2><p class="sub">MEO対策で、返信に自然に入れたい言葉を、分類ごとに登録します（各分類10個まで・各30字まで）。称賛・要望への返信に、1文だけ、添えられます（苦情・質問・混在には、入れません）。口コミに出てくる語が、優先されます。</p>
     <div id="kw-list">${KW_CATS.map(([cat, hint]) => `<div style="margin:8px 0"><b>${cat}</b> <span class="sub">${hint}</span><div class="row" role="list" aria-label="${cat}のキーワード">${((p?.keywords || {})[cat] || []).map((k, i) => `<span class="badge b-brand" role="listitem" data-kw="${esc(k)}" data-c="${esc(cat)}" style="padding-right:2px">${esc(k)}${edit ? `<button type="button" class="sec" data-act="del-kw" data-c="${esc(cat)}" data-i="${i}" aria-label="${esc(k)}を削除" style="min-height:32px;padding:0 10px;border:0;background:transparent">×</button>` : ''}</span>`).join('') || '<span class="sub">まだありません</span>'}</div></div>`).join('')}</div>
@@ -577,6 +577,10 @@ document.addEventListener('click', async (ev) => {
     if (a === 'add-kw' && total() === n0) return toast('追加するキーワードを入力してください（すでにあるものは、追加されません）');
     return run(() => api(`/api/stores/${ui.storeSel}/keywords`, 'POST', { keywords: next }), a === 'add-kw' ? 'キーワードを追加しました' : 'キーワードを削除しました');
   }
+  if (a === 'edit-fact') { ui.editFact = t.dataset.id; return render(); }
+  if (a === 'cancel-fact') { ui.editFact = null; return render(); }
+  if (a === 'save-fact') return run(async () => { await api(`/api/facts/${t.dataset.id}/update`, 'POST', { kind: val('#efk'), content: val('#efc') }); ui.editFact = null; }, '店舗情報を修正しました。これからの返信から、反映されます');
+  if (a === 'remove-fact') { if (!window.confirm('この店舗情報を削除します。これからの返信には、使われなくなります（履歴は、残ります）。よろしいですか？')) return; return run(() => api(`/api/facts/${t.dataset.id}/remove`, 'POST', {}), '店舗情報を削除しました'); }
   if (a === 'add-fact') return run(() => api(`/api/stores/${ui.storeSel}/facts`, 'POST', { kind: val('#fk') === '__other' ? val('#fk2') : val('#fk'), content: val('#fc') }), '追加しました');
 });
 render();

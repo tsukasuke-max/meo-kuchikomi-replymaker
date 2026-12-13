@@ -252,7 +252,7 @@ route('POST', '/api/drafts/:id/post-diff', async ({ c, params, body }) => {
 // ---------- 店舗情報 ----------
 route('GET', '/api/stores/:id/info', async ({ c, params }) => ({
   profile: await one(c, 'select tone, signoff, ng_words, keywords, updated_at from store_profiles where store_id = $1', [params.id]),
-  facts: await q(c, 'select id, kind, content, status from store_facts where store_id = $1 order by created_at', [params.id]),
+  facts: await q(c, 'select f.id, f.kind, f.content, f.status from store_facts f where f.store_id = $1 and not exists (select 1 from store_facts n where n.supersedes = f.id) and not (f.supersedes is not null and f.status = \'forbidden\') order by f.created_at', [params.id]),
 }));
 // ---------- 管理（統括管理者のみ。顧客・店舗の登録。DBの admin_* RPC が、能力 manage_staff を検査する。サーバーでも役割を確認する） ----------
 const needAdmin = (me) => { if (me.role !== 'admin') throw httpErr(403, 'この操作は、統括管理者のみです'); };
@@ -304,6 +304,8 @@ route('POST', '/api/stores/:id/keywords', async ({ c, params, body }) => {   // 
   if (!kws) throw httpErr(400, 'キーワードは、分類ごとに指定してください');
   await one(c, 'select rpc_set_store_keywords($1, $2::jsonb)', [params.id, JSON.stringify(kws)]); return {};
 });
+route('POST', '/api/facts/:id/update', async ({ c, params, body }) => { await one(c, 'select rpc_update_store_fact($1, $2, $3)', [params.id, body.kind, body.content]); return {}; });   // 店舗情報の修正（履歴を残す）
+route('POST', '/api/facts/:id/remove', async ({ c, params }) => { await one(c, 'select rpc_remove_store_fact($1)', [params.id]); return {}; });   // 店舗情報の削除（使用禁止にする。履歴は残る）
 route('POST', '/api/stores/:id/facts', async ({ c, params, body }) => (await one(c, 'select rpc_add_store_fact($1, $2, $3, $4) as v', [params.id, body.kind, body.content, body.status || 'confirmed'])).v);
 
 // ---------- 学習 ----------

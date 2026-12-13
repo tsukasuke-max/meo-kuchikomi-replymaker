@@ -480,5 +480,26 @@ select verify.error_as('9-キーワード', 'キーワードは、分類ごと�
 select verify.error_as('9-キーワード', 'キーワードは、30字まで', 'authenticated', verify.u('QL1'), $$select rpc_set_store_keywords(verify.id('sA1'), jsonb_build_object('地域', jsonb_build_array(repeat('あ', 31))))$$, 'too long');
 select verify.error_as('9-キーワード', '他の顧客の担当者は、登録できない（顧客の分離）', 'authenticated', verify.u('QLB'), $$select rpc_set_store_keywords(verify.id('sA1'), '{"地域":["x"]}'::jsonb)$$, 'store not found|not found');
 
+-- ===== 10. 店舗情報の修正・削除（履歴を残す） =====
+select verify.ok_as('10-店舗情報', '店舗情報を追加できる', 'authenticated', verify.u('QL1'), $$select rpc_add_store_fact(verify.id('sA1'), '業種', '試験用の紹介文A')$$, true);
+select verify.ok_as('10-店舗情報', '品質責任者は、店舗情報を修正できる', 'authenticated', verify.u('QL1'),
+  $$select rpc_update_store_fact((select id from store_facts where content = '試験用の紹介文A' and store_id = verify.id('sA1')), '店舗の特徴', '試験用の紹介文B')$$, true);
+select verify.val_as('10-店舗情報', '元の行は、書き換わらず残り、新しい行が、置き換えとして追加される（履歴）', 'authenticated', verify.u('QL1'),
+  $$(select count(*) from store_facts where store_id = verify.id('sA1') and content in ('試験用の紹介文A', '試験用の紹介文B'))$$, '2');
+select verify.val_as('10-店舗情報', '生成の入力には、修正後の行だけが入る（置き換え済みの行は、入らない）', 'authenticated', verify.u('QL1'),
+  $$(select count(*) from store_facts f where f.store_id = verify.id('sA1') and f.status = 'confirmed' and f.content like '試験用の紹介文%' and not exists (select 1 from store_facts n where n.supersedes = f.id))$$, '1');
+select verify.error_as('10-店舗情報', '修正済みの行を、もう一度、修正はできない（最新の行を修正する）', 'authenticated', verify.u('QL1'),
+  $$select rpc_update_store_fact((select id from store_facts where content = '試験用の紹介文A' and store_id = verify.id('sA1')), '業種', 'x')$$, 'already changed');
+select verify.error_as('10-店舗情報', '運用担当者は、店舗情報を修正できない（権限）', 'authenticated', verify.u('OPA1'),
+  $$select rpc_update_store_fact((select id from store_facts where content = '試験用の紹介文B' and store_id = verify.id('sA1')), '業種', 'x')$$, 'permission denied|not found');
+select verify.error_as('10-店舗情報', '他の顧客の担当者は、修正できない（顧客の分離）', 'authenticated', verify.u('QLB'),
+  $$select rpc_update_store_fact((select id from store_facts where content = '試験用の紹介文B' and store_id = verify.id('sA1')), '業種', 'x')$$, 'not found');
+select verify.ok_as('10-店舗情報', '品質責任者は、店舗情報を削除（使用禁止）できる', 'authenticated', verify.u('QL1'),
+  $$select rpc_remove_store_fact((select id from store_facts where content = '試験用の紹介文B' and store_id = verify.id('sA1')))$$, true);
+select verify.val_as('10-店舗情報', '削除後は、生成の入力に入らない', 'authenticated', verify.u('QL1'),
+  $$(select count(*) from store_facts f where f.store_id = verify.id('sA1') and f.status = 'confirmed' and f.content like '試験用の紹介文%' and not exists (select 1 from store_facts n where n.supersedes = f.id))$$, '0');
+select verify.error_as('10-店舗情報', '削除済みの行は、修正できない', 'authenticated', verify.u('QL1'),
+  $$select rpc_update_store_fact((select id from store_facts where content = '試験用の紹介文B' and status = 'forbidden' and store_id = verify.id('sA1')), '業種', 'x')$$, 'removed|already changed');
+
 -- ===== 結果 =====
 select outcome || '|' || count(*) from verify.results group by outcome order by 1;
