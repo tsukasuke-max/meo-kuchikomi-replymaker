@@ -301,7 +301,7 @@ rec('H-分析', `感情・話題の判定：感情 ${sOK}/${gold.length}・話�
   }
   rec('J-投稿後差分', '投稿済みの返信に、Googleで足した一文を、記録できる（差分は、サーバーが算出し、DBが検査する）', ok(await call('op1', 'POST', `/api/drafts/${posted[0].draft}/post-diff`, { text: posted[0].body + 'またお気軽にお声がけください。' })));
   rec('J-投稿後差分', '承認した文と同じ投稿内容は、差分として記録できない', deny(await call('op1', 'POST', `/api/drafts/${posted[1].draft}/post-diff`, { text: posted[1].body }), /違いが見つかりません/));
-  rec('J-投稿後差分', '同じ返信に、重ねて記録できない', deny(await call('op1', 'POST', `/api/drafts/${posted[0].draft}/post-diff`, { text: posted[0].body + 'また来てください。' }), /duplicate|unique|重ね/));
+  rec('J-投稿後差分', '同じ返信に、重ねて記録できない', deny(await call('op1', 'POST', `/api/drafts/${posted[0].draft}/post-diff`, { text: posted[0].body + 'また来てください。' }), /duplicate|unique|重ね|重複|一意/));
   rec('J-投稿後差分', '返信の詳細に、記録済みの印（post_diff）が出る', (await call('op1', 'GET', `/api/reviews/${posted[0].rid}`)).body.draft.post_diff === true);
   await call('op1', 'POST', `/api/drafts/${posted[1].draft}/post-diff`, { text: posted[1].body + 'またお気軽にお声がけください。' });
   await call('op1', 'POST', `/api/drafts/${posted[2].draft}/post-diff`, { text: posted[2].body + 'またお気軽にお声がけください。' });
