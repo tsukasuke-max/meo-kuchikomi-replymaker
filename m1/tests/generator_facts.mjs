@@ -12,8 +12,7 @@ const body = 'スタッフの方がとても親切で、また来たいです。
 const food = generateV2(mk(body, 5, [F('業種', '駅前の小さなカフェです。')]), { useLearning: true, attempt: 0 });
 const beauty = generateV2(mk(body, 5, [F('業種', 'カットとカラーが中心の美容室です。')]), { useLearning: true, attempt: 0 });
 const by = (g, a) => g.candidates.find(c => c.approach === a).body;
-rec('飲食店の返信には、お食事に関する言葉選びが、入る（文量の調整で）', /お食事/.test(by(food, 'specific') + by(food, 'voice')), by(food, 'specific'));
-rec('美容室の返信には、施術に関する言葉選びが入り、お食事は出ない', /施術/.test(by(beauty, 'specific') + by(beauty, 'voice')) && !/お食事/.test(by(beauty, 'specific') + by(beauty, 'voice')), by(beauty, 'specific'));
+rec('業態に合わせた定型文（お食事・施術・努めてまいります）は、返信に入れない（確認していない約束になるため）', [food, beauty].every(g => g.candidates.every(c => !/お食事のひととき|施術を通じて|努めてまいります/.test(c.body))));
 const hours = [F('営業時間', '平日11時から21時、水曜定休', 'f-hours')];
 const withH = generateV2(mk('閉店時間まで、ゆっくり過ごせました。また来たいです。', 5, hours), { useLearning: true, attempt: 0 });
 rec('口コミが営業時間に触れているとき、登録された営業時間の案内が入り、参照が記録される', /営業時間は、平日11時から21時、水曜定休です。/.test(by(withH, 'specific')) && withH.refs.facts.includes('f-hours'), by(withH, 'specific'));

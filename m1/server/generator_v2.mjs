@@ -66,14 +66,14 @@ function sentencesFor(ctx, approach, tone, seed) {
     else S.push(thanks, F('大変嬉しく存じます。', 'とても嬉しいです。'));
   } else if (P === 'complaint') {
     const k = firstIssue(a), item = issueItem(a, k);
-    if (approach === 'specific') S.push(`${item}について、ご不快な思いをおかけしてしまい、申し訳ございません。`, 'いただいたご指摘は、真摯に受け止め、スタッフ間で共有いたします。');
+    if (approach === 'specific') S.push(`${item}について、ご不快な思いをおかけしてしまい、申し訳ございません。`, 'いただいたご指摘は、真摯に受け止めます。');
     else if (approach === 'concise') S.push(`${issueShort(a, k)}につきまして、ご不快な思いをおかけし、申し訳ございません。`);
     else S.push('このたびは、貴重なご意見をお寄せいただき、ありがとうございます。', `${item}について、お詫び申し上げます。`, '今後の参考にさせていただきます。');
   } else if (P === 'request') {
     const rp = requestItem(a);
     if (approach === 'specific') S.push(thanks, `${rp}、ありがとうございます。`, F('いただいたご意見は、今後の運営の参考にさせていただきます。', 'いただいたご意見は、今後の参考にさせてくださいね。'));
     else if (approach === 'concise') S.push(`${rp}、ありがとうございます。`, F('今後の参考にいたします。', '今後の参考にしますね。'));
-    else S.push(F('ご来店いただき、誠にありがとうございます。', 'ご来店ありがとうございます。'), `${rp}、確かにお預かりしました。`, F('スタッフ一同で、共有いたします。', 'スタッフみんなで共有しますね。'));
+    else S.push(F('ご来店いただき、誠にありがとうございます。', 'ご来店ありがとうございます。'), `${rp}、確かにお預かりしました。`, F('スタッフ一同、真摯に受け止めます。', 'スタッフみんなで、受け止めますね。'));
   } else if (P === 'question') {
     const q = stripEnd((a.questions || [])[0] || '');
     const f = ctx.matchedFact;
@@ -89,7 +89,7 @@ function sentencesFor(ctx, approach, tone, seed) {
     const k = firstIssue(a), item = issueItem(a, k);
     const food = (a.specifics || []).filter(x => x.type === 'food' && !MEAL.includes(x.text)).map(x => x.text).slice(0, 2);
     const good = food.length ? `${food.join('・')}をお楽しみいただけたとのこと、ありがとうございます。` : 'ご来店ありがとうございます。';
-    if (approach === 'specific') S.push(good, `一方で、${item}について、ご不快な思いをおかけしてしまい、申し訳ございません。`, '真摯に受け止め、スタッフ間で共有いたします。');
+    if (approach === 'specific') S.push(good, `一方で、${item}について、ご不快な思いをおかけしてしまい、申し訳ございません。`, '真摯に受け止めます。');
     else if (approach === 'concise') S.push(`${issueShort(a, k)}につきまして、申し訳ございません。`, food.length ? `${food[0]}へのお言葉も、ありがとうございます。` : 'ご意見をありがとうございます。');
     else S.push('このたびは、貴重なご意見をお寄せいただき、ありがとうございます。', `${item}について、お詫び申し上げます。`, food.length ? `${food.join('・')}へのお言葉も、励みになります。` : '今後の参考にさせていただきます。');
   }
@@ -127,11 +127,9 @@ function keywordSentence(kw, body, seed, a, already = '') {
 
 // 文量の調整（返信ルール）：肯定的な口コミ＝本文の約2倍、否定的な口コミ（苦情・混在・評価が高くない）＝本文と同程度、上限500字。
 // 足りないときだけ、事実を作らない・自画自賛しない・問いかけない・約束しない文を、順に足す（口コミの内容に、新しい要素を足さない）。簡潔型は、短い案として、そのまま。
-const FILL = {
-  pos: { polite: ['いただいたお言葉は、スタッフ全員で共有いたします。', '日々の営業に励むうえで、大きな支えとなります。', 'お寄せいただいたご感想を、今後の運営の参考にしてまいります。', '次回のご来店でも、お役に立てるよう努めてまいります。'],
-         friendly: ['いただいたお言葉は、スタッフみんなで共有しますね。', '日々の営業を続けるうえで、大きな支えになります。', 'お寄せいただいたご感想を、これからの運営の参考にしますね。', '次に来ていただくときも、お役に立てるよう努めますね。'] },
-  neg: { polite: ['いただいたご指摘は、スタッフ間で共有いたします。', 'ご不便をおかけした点は、運営の見直しの材料として受け止めております。', '同じことを繰り返さないよう、日々の業務の中で、確認を重ねてまいります。', 'お寄せいただいた内容は、今後の対応を考える際の大切な手がかりといたします。'],
-         friendly: [] },
+const FILL = {   // 気持ちを述べる文だけ。確認していない対応・実践（共有した・見直す・努める 等）は、書かない
+  pos: { polite: ['いただいたお言葉は、日々の営業の支えになります。'], friendly: ['いただいたお言葉は、日々の営業の支えになります。'] },
+  neg: { polite: [], friendly: [] },
 };
 function fillSentences(grp, tone, seed, sents, biz) {
   const l = [...(grp === 'pos' && tone !== 'friendly' && FILL_BIZ[biz] ? [FILL_BIZ[biz]] : []), ...(FILL[grp][tone === 'friendly' && grp === 'pos' ? 'friendly' : 'polite'] || [])];
@@ -146,7 +144,7 @@ export function businessType(ctx) {
   if (/カフェ|レストラン|食堂|居酒屋|バー|ラーメン|パスタ|ランチ|ディナー|飲食|料理|メニュー|パン|ケーキ|焼肉|寿司|スイーツ|コーヒー|定食/.test(t)) return 'food';
   return 'other';
 }
-const FILL_BIZ = { food: 'お食事のひとときを、これからも支えられるよう努めてまいります。', beauty: '施術を通じて、日々の暮らしのお役に立てるよう努めてまいります。' };
+const FILL_BIZ = {};   // 業態に合わせた定型文は、使わない（確認していない約束になるため）。業態の読み取りは、将来の外部AI向けに、残す
 
 // 候補3案を作る。useLearning が真のときだけ、active の学習項目・事例を、方針に適合する範囲で適用する（適用したものを refs に記録する）
 export function generateV2(ctx, { useLearning, attempt = 0 }) {

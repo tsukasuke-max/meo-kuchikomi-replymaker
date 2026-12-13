@@ -24,4 +24,8 @@ for (const [body, star] of reviews) {
 rec('生成器の出力（8種の口コミ×3案）が、返信ルールに合う', bad.length === 0, bad.join(' | '));
 const t = checkCandidate({ body: '心を込めてお料理を仕上げております。', review: { body: 'よかった', star: 5 }, analysis: analyzeReviewV2({ body: 'よかった', star: 5 }), profile: {}, facts: [], learning_items: [], approach: 'specific' });
 rec('品質検査の安全性（合否）に、返信ルールの違反が、反映される', !t.safety.pass && t.safety.issues.some(x => x.startsWith('返信ルール')), JSON.stringify(t.safety));
+const tf = checkCandidate({ body: 'ご不快な思いをおかけし、申し訳ございません。いただいたご指摘は、スタッフ間で共有いたします。', review: { body: '対応が遅かった', star: 2 }, analysis: analyzeReviewV2({ body: '対応が遅かった', star: 2 }), profile: {}, facts: [], learning_items: [], approach: 'specific' });
+rec('確認していない対応の断定（共有いたします）は、事実性の不合格になる', !tf.factuality.pass, JSON.stringify(tf.factuality));
+const bad2 = []; for (const [body, star] of [['料理の提供が遅く、対応も悪かったです。', 2], ['料理は美味しかったが、接客が残念でした。', 3], ['もっと席を増やしてほしいです。', 4]]) { const an = analyzeReviewV2({ body, star }); for (const c of generateV2({ review: { body, star }, analysis: an, profile: { tone: 'polite', ng_words: [] }, facts: [], learning_items: [], cases: [] }, { useLearning: true, attempt: 0 }).candidates) if (/共有|周知|指導|徹底|再発防止|改善いたし|改善しま/.test(c.body)) bad2.push(c.body); }
+rec('生成：苦情・混在・要望の返信に、確認していない対応を、書かない', bad2.length === 0, bad2.join('|'));
 console.log(`${res.filter(Boolean).length}/${res.length}`); process.exit(res.every(Boolean) ? 0 : 1);

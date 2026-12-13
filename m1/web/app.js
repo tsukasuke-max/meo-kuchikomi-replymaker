@@ -288,6 +288,7 @@ async function step2(d) {
     const refs = set.references.filter(x => !x.is_case), cs = set.references.filter(x => x.is_case);
     const cur = set.candidates[ti], pol = d.analysis?.policy;
     cand += `<div class="card"><h3 style="margin-top:0">返信案（${fmt(set.created_at)}生成${sets.length > 1 ? `・全${sets.length}回` : ''}）</h3>${pol ? `<p class="sub">返信方針：<b>${esc(POLICY[pol] || pol)}</b>（口コミの意図から決定。3案は、同じ方針で、アプローチを変えています）</p>` : ''}
+      ${['complaint', 'mixed', 'question', 'request'].includes(pol) ? '<p class="note">返信案は、口コミと登録済みの情報にある事実だけで作っています。原因・対応・改善の状況など、書かれていない事実は、含めていません。必要なときは、店舗に確認したうえで、追記してください。</p>' : ''}
       <div class="tabs" role="tablist">${set.candidates.map((c, i) => `<button class="${ti === i ? 'on' : ''}" data-act="tab" data-id="${id}" data-n="${i}" role="tab">案${c.idx}：${APPROACH[c.style] || c.style}${c.recommended ? ' ★推奨' : ''}${c.gate_pass === false ? ' ⛔' : ''}</button>`).join('')}</div>
       ${dr ? `<div class="text">${esc(cur.body)}</div>` : `<label for="ed-new">返信文（気になる点は、ここで、そのまま直せます。直さなければ、そのまま提出できます）</label><textarea id="ed-new" ${isNormal && can('edit_reply') ? '' : 'disabled'}>${esc(cur.body)}</textarea><div class="sub" id="cnt2">${cur.body.length}文字（500字以内）</div>`}
       <p class="sub">${dr ? cur.body.length + '文字　' : ''}参照した学習項目：${refs.length ? refs.map(x => `「${esc(x.content)}」`).join('、') : 'なし（承認済みで「適用中」の項目のみ参照されます）'}${cs.length ? `　参照した事例の結び：${cs.length}件` : ''}</p>

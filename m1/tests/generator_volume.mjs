@@ -8,7 +8,7 @@ const longPos = 'ランチのパスタがとても美味しかったです。ス
 const shortPos = 'ランチのパスタがとても美味しかったです。スタッフの方も親切でした。';
 const g = (b, s) => { const m = mk(b, s); return { m, out: generateV2(m.ctx, { useLearning: true, attempt: 0 }) }; };
 const a = g(longPos, 5), by = (o, ap) => o.out.candidates.find(c => c.approach === ap).body;
-rec('肯定：長い口コミ（本文の約2倍の目標）の個別対応型が、本文より、十分に長い（1.6倍以上）', by(a, 'specific').length >= longPos.length * 1.6, `${by(a, 'specific').length}字／本文${longPos.length}字`);
+rec('肯定：長い口コミ（本文の約2倍の目標）の個別対応型が、本文より、十分に長い（1.3倍以上。文量より、誠実さを優先するため、確認していない文は、足さない）', by(a, 'specific').length >= longPos.length * 1.3, `${by(a, 'specific').length}字／本文${longPos.length}字`);
 const b = g(shortPos, 5);
 rec('肯定：短い口コミでも、本文の1.4倍以上', by(b, 'specific').length >= shortPos.length * 1.4, `${by(b, 'specific').length}字`);
 rec('簡潔型は、短いまま（個別対応型より短い）', by(a, 'concise').length < by(a, 'specific').length && by(a, 'concise').length <= 130);
@@ -20,4 +20,6 @@ rec('足した文を含めても、品質検査（事実性・安全性）の合
 rec('足した文が、重複しない', [a, b, c].every(x => x.out.candidates.every(y => { const s = y.body.split('。').filter(Boolean); return new Set(s).size === s.length; })));
 const q = g('駐車場はありますか？', 4);
 rec('質問は、文量の調整をしない（問いに答える長さのまま）', by(q, 'specific').length <= 130, `${by(q, 'specific').length}字`);
+const all = [a, b, c, q].flatMap(x => x.out.candidates.map(y => y.body)).join('');
+rec('文量の調整のために、確認していない対応・実践（共有した・見直す・努める）を、書かない', !/共有|見直し|努めて|周知|徹底|確認を重ね/.test(all), all.slice(0, 200));
 console.log(`${res.filter(Boolean).length}/${res.length}`); process.exit(res.every(Boolean) ? 0 : 1);
