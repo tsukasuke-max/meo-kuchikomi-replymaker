@@ -500,6 +500,8 @@ select verify.val_as('10-店舗情報', '削除後は、生成の入力に入ら
   $$(select count(*) from store_facts f where f.store_id = verify.id('sA1') and f.status = 'confirmed' and f.content like '試験用の紹介文%' and not exists (select 1 from store_facts n where n.supersedes = f.id))$$, '0');
 select verify.error_as('10-店舗情報', '削除済みの行は、修正できない', 'authenticated', verify.u('QL1'),
   $$select rpc_update_store_fact((select id from store_facts where content = '試験用の紹介文B' and status = 'forbidden' and store_id = verify.id('sA1')), '業種', 'x')$$, 'removed|already changed');
+select verify.ok_as('10-店舗情報', '店舗紹介文は、750字まで登録できる', 'authenticated', verify.u('QL1'), $$select rpc_add_store_fact(verify.id('sA1'), '試験カテゴリ', repeat('あ', 750))$$, true);
+select verify.error_as('10-店舗情報', '店舗紹介文は、751字以上は、登録できない', 'authenticated', verify.u('QL1'), $$select rpc_add_store_fact(verify.id('sA1'), '試験カテゴリ', repeat('あ', 751))$$, 'check constraint|violates');
 
 -- ===== 結果 =====
 select outcome || '|' || count(*) from verify.results group by outcome order by 1;

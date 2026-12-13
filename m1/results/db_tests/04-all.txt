@@ -245,3 +245,5 @@
 合格 | 10-店舗情報 | 品質責任者は、店舗情報を削除（使用禁止）できる | OK
 合格 | 10-店舗情報 | 削除後は、生成の入力に入らない | 値=0（期待=0）
 合格 | 10-店舗情報 | 削除済みの行は、修正できない | store fact was removed
+合格 | 10-店舗情報 | 店舗紹介文は、750字まで登録できる | OK
+合格 | 10-店舗情報 | 店舗紹介文は、751字以上は、登録できない | new row for relation "store_facts" violates check constraint "store_facts_content_check"

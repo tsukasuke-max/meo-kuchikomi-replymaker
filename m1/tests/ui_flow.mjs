@@ -23,7 +23,7 @@ const register = async (text) => {
   d.querySelector('form[data-form=new-review]').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true })); await wait(2500);
 };
 
-rec('ナビは4つ（ホーム・品質確認・店舗学習・設定・管理）。口コミ返信は、ホームに統合', [...d.querySelectorAll('#nav a')].map(a => a.textContent).join(',') === 'ホーム,品質確認,店舗学習,設定・管理');
+rec('ナビは4つ（ホーム・品質確認・店舗学習・店舗情報）。口コミ返信は、ホームに統合', [...d.querySelectorAll('#nav a')].map(a => a.textContent).join(',') === 'ホーム,品質確認,店舗学習,店舗情報');
 rec('ホームの先頭に、口コミの入力欄がある', !!d.querySelector('#nb') && main().textContent.indexOf('口コミを入力する') >= 0 && main().textContent.indexOf('口コミを入力する') < main().textContent.indexOf('いま対応が必要な口コミ'));
 
 // 口コミを入力 → すぐに返信案が出る（分類確認なし）

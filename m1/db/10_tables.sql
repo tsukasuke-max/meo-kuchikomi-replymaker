@@ -39,7 +39,7 @@ create table store_facts (   -- 店舗の確定情報（営業時間・サービ
   store_id uuid not null,
   client_id uuid not null,
   kind text not null check (length(btrim(kind)) between 1 and 50),
-  content text not null check (length(btrim(content)) between 1 and 300),
+  content text not null check (length(btrim(content)) between 1 and 750),   -- 店舗紹介文：750字まで
   status text not null default 'confirmed' check (status in ('confirmed', 'unconfirmed', 'forbidden')),
   created_by uuid references staff(id),
   created_at timestamptz not null default now(),
