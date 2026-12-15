@@ -130,7 +130,8 @@ function holdInfo(j, reason, codes) {
 const routes = [];
 const route = (method, pattern, handler) => routes.push({ key: method + ' ' + pattern, method, re: new RegExp('^' + pattern.replace(/:(\w+)/g, '(?<$1>[0-9a-f-]{36})') + '$'), handler });
 
-route('GET', '/api/me', async ({ c }) => (await one(c, 'select rpc_my_context() as v')).v);
+let GBP = null;   // Google連携（設定されているときだけ、画面のメニューに出す）
+route('GET', '/api/me', async ({ c }) => ({ ...(await one(c, 'select rpc_my_context() as v')).v, gbp_configured: !!GBP?.oauth?.configured?.() }));
 
 route('GET', '/api/home', async ({ c, me }) => {
   const role = me.role, out = {};
@@ -268,7 +269,7 @@ const generateHandler = async ({ c, params, body }) => {
 };
 route('POST', '/api/reviews/:id/generate', generateHandler);
 route('GET', '/api/admin/gbp-content', async ({ c }) => (await one(c, 'select rpc_gbp_content_summary() as v')).v);   // 期限つきの口コミ本文の状況（件数・期限切れで未削除・次の期限）。統括管理者・品質責任者
-registerGbpRoutes({ route, tx, one, q, pool, httpErr, port: PORT, hooks: { analyze: (c, id) => analyzeAndRecord(c, id), generate: (c, id) => generateHandler({ c, params: { id }, body: {} }) } });   // GBP連携（A1）：同意・OAuth・拠点・解除（統括管理者）。Googleの設定がなければ、「申請・設定待ち」
+GBP = registerGbpRoutes({ route, tx, one, q, pool, httpErr, port: PORT, hooks: { analyze: (c, id) => analyzeAndRecord(c, id), generate: (c, id) => generateHandler({ c, params: { id }, body: {} }) } });   // GBP連携（A1）：同意・OAuth・拠点・解除（統括管理者）。Googleの設定がなければ、「申請・設定待ち」
 route('GET', '/api/admin/ai-usage', async ({ c, me }) => {   // AIの利用量・推定料金（店舗別・月別）。DBの記録（ai_usage_events。RLSで、顧客・店舗の範囲）。実際の請求額は、Googleの請求画面で確認する
   if (!['admin', 'quality_lead'].includes(me.role)) throw httpErr(403, 'この操作は、統括管理者・品質責任者のみです');
   const rows = await q(c, `select store_id::text || '|' || to_char(at at time zone 'Asia/Tokyo', 'YYYY-MM') as key, model, count(*)::int as tasks, sum(calls)::int as calls, sum(retries)::int as retries, sum(errors)::int as errors,

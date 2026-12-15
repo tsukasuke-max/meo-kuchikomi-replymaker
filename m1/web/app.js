@@ -67,7 +67,7 @@ function nav() {
     who.innerHTML = `<span class="who-name" title="担当者">${esc(me.name)}<span class="sub">（${esc(me.access?.store_name || '')}）</span></span><button class="sec" data-act="logout">担当者を切り替える</button>`; return; }
   const raw = (location.hash.split('?')[0].split('/')[1]) || 'home';
   const cur = { reply: 'home', reviews: 'home', new: 'home', review: 'home', store: 'settings' }[raw] ?? raw;   // 初期リリースの5画面（品質測定・盲検は、画面の導線から外した。URLでは開ける）
-  const items = [['home', 'ホーム'], ['qc', '品質確認'], ['learning', '店舗学習'], ['settings', '店舗情報'], ...(can('view_gbp') ? [['gbp', 'Google連携']] : []), ...(me.role === 'admin' ? [['admin', '顧客・店舗']] : [])];
+  const items = [['home', 'ホーム'], ['qc', '品質確認'], ['learning', '店舗学習'], ['settings', '店舗情報'], ...(can('view_gbp') && me.gbp_configured ? [['gbp', 'Google連携']] : []), ...(me.role === 'admin' ? [['admin', '顧客・店舗']] : [])];
   n.innerHTML = items.map(([k, l]) => `<a href="#/${k}" class="${cur === k ? 'on' : ''}" ${cur === k ? 'aria-current="page"' : ''}>${ico(k)}<span>${l}</span></a>`).join('');
   who.innerHTML = `<span class="who-name" title="${esc(ROLE[me.role])}">${esc(me.name)}</span><button class="sec" data-act="logout">ログアウト</button>`;
 }
