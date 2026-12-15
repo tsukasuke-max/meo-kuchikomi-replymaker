@@ -516,6 +516,6 @@ const server = http.createServer(async (req, res) => {
   }
 });
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  server.listen(PORT, HOST, () => console.log(`M1（架空データ専用）: http://${HOST}:${PORT}/  DB=${DB.database}@${DB.host}:${DB.port}  分析=${ANALYZER_VERSION} 生成=${GENERATOR_VERSION}`));
+  server.listen(PORT, HOST, () => console.log(`M1（架空データ専用）: http://${HOST}:${PORT}/  DB=${DB.database}@${DB.host}:${DB.port}  AI=${AI.name === 'local-stub' ? 'ローカルの雛形（外部には、接続しない）' : 'Gemini（分析・方針=' + AI.models.analyze + ' 生成=' + AI.models.generate + '）'}  分析=${ANALYZER_VERSION} 生成=${GENERATOR_VERSION}`));
 }
 export { server, pool };
