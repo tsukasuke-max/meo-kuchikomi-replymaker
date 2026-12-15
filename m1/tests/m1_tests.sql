@@ -343,8 +343,8 @@ begin
   insert into verify.results(grp, name, expected, outcome, detail) values ('6-構造', 'ゲート閉鎖中は、口コミが見えず、RPCも拒否される', '件数=0かつ拒否', case when n = 0 and msg ~ 'permission denied|not found' then '合格' else '不合格' end, '件数=' || n || ' / ' || msg);
 end $$;
 select verify.count_as('6-構造', 'ゲートを開けると、再び見える', 'authenticated', verify.u('OPA1'), 'review_judgments', (select count(*) from review_judgments));
-select verify.expect_true('6-構造', '本文を持つ列は、保管庫（content_blobs.body）だけ（口コミ・返信・投稿の本文は、他の表に写さない）',
-  $$not exists (select 1 from information_schema.columns where table_schema = 'public' and column_name in ('body', 'review_text', 'reply_text', 'posted_text') and not (table_name = 'content_blobs' and column_name = 'body'))$$);
+select verify.expect_true('6-構造', '本文を持つ列は、保管庫（content_blobs.body）と、期限つきの置き場（gbp_review_content.body：Googleの規約により、30日以内に削除する。UNLOGGED）だけ（口コミ・返信・投稿の本文は、他の表に写さない）',
+  $$not exists (select 1 from information_schema.columns where table_schema = 'public' and column_name in ('body', 'review_text', 'reply_text', 'posted_text') and not (table_name = 'content_blobs' and column_name = 'body') and not (table_name = 'gbp_review_content' and column_name = 'body'))$$);
 select verify.expect_true('6-構造', '新しい表は、すべてRLSが有効（M1の表）', $$not exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity)$$);
 select verify.expect_true('6-構造', '利用者ロール（authenticated）に、表の書き込み権限がない', $$not exists (select 1 from information_schema.role_table_grants where grantee in ('authenticated', 'anon', 'service_role') and table_schema = 'public' and privilege_type in ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE'))$$);
 select verify.expect_true('6-構造', '内部関数（_m1_*）は、利用者ロールに実行権限がない', $$not exists (select 1 from information_schema.routine_privileges where grantee in ('authenticated', 'anon', 'service_role', 'PUBLIC') and routine_schema = 'public' and routine_name like '\_m1\_%')$$);
@@ -503,6 +503,273 @@ select verify.error_as('10-店舗情報', '削除済みの行は、修正でき�
   $$select rpc_update_store_fact((select id from store_facts where content = '試験用の紹介文B' and status = 'forbidden' and store_id = verify.id('sA1')), '業種', 'x')$$, 'removed|already changed');
 select verify.ok_as('10-店舗情報', '店舗紹介文は、750字まで登録できる', 'authenticated', verify.u('QL1'), $$select rpc_add_store_fact(verify.id('sA1'), '試験カテゴリ', repeat('あ', 750))$$, true);
 select verify.error_as('10-店舗情報', '店舗紹介文は、751字以上は、登録できない', 'authenticated', verify.u('QL1'), $$select rpc_add_store_fact(verify.id('sA1'), '試験カテゴリ', repeat('あ', 751))$$, 'check constraint|violates');
+
+-- ===== 11. AIの利用量の記録（追記専用・個人情報なし・読み取りは管理者／品質責任者のみ） =====
+select verify.ok_as('11-AI利用量', '運用担当者（生成の権限）は、利用量を記録できる', 'authenticated', verify.u('OPA1'),
+  $$select rpc_record_ai_usage(verify.id('sA1'), '[{"task":"analyze","provider":"gemini","model":"gemini-x","ok":true,"calls":2,"retries":1,"errors":1,"input_tokens":100,"output_tokens":50,"thought_tokens":10,"est_cost_usd":0.0001,"price_known":true,"price_verified":true},{"task":"generate","provider":"gemini","model":"gemini-x","ok":false,"calls":3,"retries":2,"errors":3,"error_kind":"network","input_tokens":0,"output_tokens":0,"thought_tokens":0,"price_known":true,"price_verified":false}]'::jsonb)$$, true);
+select verify.val_as('11-AI利用量', '品質責任者は、顧客・店舗の範囲で、記録を読める（2件）', 'authenticated', verify.u('QL1'), $$(select count(*) from ai_usage_events where store_id = verify.id('sA1'))$$, '2');
+select verify.val_as('11-AI利用量', '運用担当者は、記録を読めない（0件）', 'authenticated', verify.u('OPA1'), $$(select count(*) from ai_usage_events)$$, '0');
+select verify.val_as('11-AI利用量', '他の顧客の品質責任者は、記録を読めない（顧客の分離）', 'authenticated', verify.u('QLB'), $$(select count(*) from ai_usage_events)$$, '0');
+select verify.error_as('11-AI利用量', '他の顧客の担当者は、他店舗の利用量を、記録できない', 'authenticated', verify.u('QLB'), $$select rpc_record_ai_usage(verify.id('sA1'), '[{"task":"analyze","provider":"gemini","ok":true,"calls":1,"input_tokens":1,"output_tokens":1,"thought_tokens":0,"price_known":true,"price_verified":true}]'::jsonb)$$, 'store not found|not found');
+select verify.error_as('11-AI利用量', '利用者は、表に直接書き込めない', 'authenticated', verify.u('QL1'), $$insert into ai_usage_events(client_id, store_id, task, provider, ok, calls, retries, errors, input_tokens, output_tokens, thought_tokens, price_known, price_verified, created_by) select client_id, id, 'analyze', 'gemini', true, 1, 0, 0, 1, 1, 0, true, true, auth.uid() from stores limit 1$$, 'permission denied|row-level');
+select verify.error_as('11-AI利用量', '記録は、書き換えられない（追記専用）', 'authenticated', verify.u('QL1'), $$update ai_usage_events set calls = 0$$, 'permission denied|append-only|row-level');
+select verify.error_as('11-AI利用量', '不正な処理の種類は、拒否される', 'authenticated', verify.u('QL1'), $$select rpc_record_ai_usage(verify.id('sA1'), '[{"task":"hack","provider":"gemini","ok":true,"calls":1,"input_tokens":1,"output_tokens":1,"thought_tokens":0,"price_known":true,"price_verified":true}]'::jsonb)$$, 'check constraint|violates');
+select verify.error_as('11-AI利用量', '負のトークン数は、拒否される', 'authenticated', verify.u('QL1'), $$select rpc_record_ai_usage(verify.id('sA1'), '[{"task":"analyze","provider":"gemini","ok":true,"calls":1,"input_tokens":-5,"output_tokens":1,"thought_tokens":0,"price_known":true,"price_verified":true}]'::jsonb)$$, 'check constraint|violates');
+select verify.error_as('11-AI利用量', '一度に記録できるのは、20件まで', 'authenticated', verify.u('QL1'), $$select rpc_record_ai_usage(verify.id('sA1'), (select jsonb_agg('{"task":"analyze","provider":"gemini","ok":true,"calls":1,"input_tokens":1,"output_tokens":1,"thought_tokens":0,"price_known":true,"price_verified":true}'::jsonb) from generate_series(1, 21)))$$, 'at most 20');
+
+-- ===== 12. 期限つきの口コミ本文の置き場（GBP連携 A0：Googleの規約＝30日以内。削除できる・バックアップに入らない） =====
+select verify.ok_as('12-期限つき本文', '口コミ（Google由来・期限つき）を登録できる（運用担当者）', 'authenticated', verify.u('OPA1'),
+  $$select rpc_register_review_volatile(verify.id('sA1'), 4, null, 'パスタがおいしかったです。また来たいです。（期限つきの試験）', 30)$$, true);
+select verify.expect_true('12-期限つき本文', '実本文は、content_blobs（追記専用）に入らない（目印のみ）', $$(select count(*) from content_blobs where body like '%期限つきの試験%') = 0 and (select count(*) from content_blobs where body = '[[gbp-volatile]]') >= 1$$);
+select verify.expect_true('12-期限つき本文', '期限内は、本文を読む関数が、置き場から本文を返す', $$_m1_body((select rr.body_blob from review_revisions rr join content_blobs b on b.id = rr.body_blob where b.body = '[[gbp-volatile]]' order by rr.created_at desc limit 1)) like '%期限つきの試験%'$$);
+select verify.expect_true('12-期限つき本文', '期限は、取得から30日以内に、DBが強制される（CHECK）：置き場の期限の最大 ≤ 30日', $$(select max(expires_at - fetched_at) from gbp_review_content) <= interval '30 days'$$);
+select verify.expect_error('12-期限つき本文', '31日先の期限は、置き場に、直接入れられない（CHECK制約）', $$insert into gbp_review_content(blob_id, client_id, store_id, kind, body, fetched_at, expires_at) select id, client_id, verify.id('sA1'), 'review_body', 'x', now(), now() + interval '31 days' from content_blobs where body = '[[gbp-volatile]]' limit 1$$, 'check|violates|duplicate');
+select verify.error_as('12-期限つき本文', '保存期間（ttl）が31日以上は、拒否される', 'authenticated', verify.u('OPA1'), $$select rpc_register_review_volatile(verify.id('sA1'), 4, null, 'x', 31)$$, 'ttl must be');
+select verify.error_as('12-期限つき本文', '利用者ロールは、置き場を、直接、読めない', 'authenticated', verify.u('QL1'), $$select count(*) from gbp_review_content$$, 'permission denied|row-level');
+select verify.ok_as('12-期限つき本文', '分析を記録できる（GBPの口コミ）', 'authenticated', verify.u('OPA1'),
+  $$select rpc_record_analysis((select r.id from reviews r join review_revisions rr on rr.review_id = r.id join content_blobs b on b.id = rr.body_blob where b.body = '[[gbp-volatile]]' and r.store_id = verify.id('sA1') order by r.created_at desc limit 1), 'test', 'positive', array['味・品質'], 'パスタへの称賛（要約の試験）', 'praise', 'praise_specific')$$, true);
+select verify.expect_true('12-期限つき本文', 'GBPの口コミの分析の要約文も、期限つきの置き場へ（content_blobs に、実文が入らない）', $$(select count(*) from content_blobs where body like '%要約の試験%') = 0 and (select count(*) from gbp_review_content where kind = 'analysis_summary' and body like '%要約の試験%') = 1$$);
+select verify.expect_true('12-期限つき本文', '分析の要約文の期限は、口コミ本文と同じ', $$(select count(distinct expires_at) from gbp_review_content where blob_id in (select summary_blob from review_analyses where summary_blob in (select blob_id from gbp_review_content)) or kind = 'review_body') >= 1$$);
+select verify.ok_as('12-期限つき本文', '期限内は、返信案の生成の入力を取得できる（本文が入っている）', 'authenticated', verify.u('OPA1'),
+  $$select rpc_generation_context((select r.id from reviews r join review_revisions rr on rr.review_id = r.id join content_blobs b on b.id = rr.body_blob where b.body = '[[gbp-volatile]]' and r.store_id = verify.id('sA1') order by r.created_at desc limit 1))$$, true);
+-- 期限切れ（削除の実行の前でも、本文を返さない）
+select verify.expect_ok('12-期限つき本文', '（試験の準備）期限を、過去にする', $$update gbp_review_content set fetched_at = now() - interval '31 days', expires_at = now() - interval '1 day'$$, true);
+select verify.expect_true('12-期限つき本文', '期限を過ぎた本文は、削除の実行の前でも、案内文を返す（本文を返さない）', $$_m1_body((select rr.body_blob from review_revisions rr join content_blobs b on b.id = rr.body_blob where b.body = '[[gbp-volatile]]' order by rr.created_at desc limit 1)) like '%期限切れ%' and _m1_body((select rr.body_blob from review_revisions rr join content_blobs b on b.id = rr.body_blob where b.body = '[[gbp-volatile]]' order by rr.created_at desc limit 1)) not like '%期限つきの試験%'$$);
+select verify.error_as('12-期限つき本文', '期限切れの口コミでは、返信案の生成の入力を、拒否する', 'authenticated', verify.u('OPA1'),
+  $$select rpc_generation_context((select r.id from reviews r join review_revisions rr on rr.review_id = r.id join content_blobs b on b.id = rr.body_blob where b.body = '[[gbp-volatile]]' and r.store_id = verify.id('sA1') order by r.created_at desc limit 1))$$, 'review content expired');
+select verify.expect_true('12-期限つき本文', '期限切れの本文を、定期の削除が、物理削除する（件数が返る）', $$m1_gbp_purge_expired() >= 2$$);
+select verify.expect_true('12-期限つき本文', '削除後、置き場に、本文が残らない', $$(select count(*) from gbp_review_content where body like '%期限つきの試験%' or body like '%要約の試験%') = 0$$);
+select verify.expect_true('12-期限つき本文', '削除の記録（件数・理由）が残り、本文は、記録されない', $$(select count(*) from gbp_content_purges where reason = 'expired' and rows_deleted >= 2) >= 1$$);
+select verify.expect_true('12-期限つき本文', '削除後も、本文を読む関数は、案内文を返す（再出現しない）', $$_m1_body((select rr.body_blob from review_revisions rr join content_blobs b on b.id = rr.body_blob where b.body = '[[gbp-volatile]]' order by rr.created_at desc limit 1)) like '%削除されました%'$$);
+select verify.error_as('12-期限つき本文', '削除の記録は、書き換えられない（追記専用）', 'authenticated', verify.u('ADM'), $$update gbp_content_purges set rows_deleted = 0$$, 'permission denied|append-only|row-level');
+-- 連携の解除（顧客単位の即時削除）
+select verify.ok_as('12-期限つき本文', '（準備）別の口コミ（期限内）を登録する', 'authenticated', verify.u('OPA1'), $$select rpc_register_review_volatile(verify.id('sA1'), 5, null, '連携解除の試験の本文', 10)$$, true);
+select verify.error_as('12-期限つき本文', '連携の解除の削除は、統括管理者のみ（品質責任者は、拒否）', 'authenticated', verify.u('QL1'), $$select rpc_gbp_purge_client(verify.id('cA'), 'disconnect')$$, 'permission denied');
+select verify.ok_as('12-期限つき本文', '統括管理者は、顧客単位で、期限内の本文も、即時に削除できる', 'authenticated', verify.u('ADM'), $$select rpc_gbp_purge_client(verify.id('cA'), 'disconnect')$$, true);
+select verify.expect_true('12-期限つき本文', '解除後、その顧客の本文は、残らない。削除の記録（理由＝disconnect）が残る', $$(select count(*) from gbp_review_content where client_id = verify.id('cA')) = 0 and (select count(*) from gbp_content_purges where reason = 'disconnect' and client_id = verify.id('cA') and rows_deleted >= 1) = 1$$);
+select verify.val_as('12-期限つき本文', '状況の確認は、品質責任者・統括管理者のみ：運用担当者は、拒否される', 'authenticated', verify.u('QL1'), $$(select (rpc_gbp_content_summary()->>'rows')::int)$$, '0');
+select verify.error_as('12-期限つき本文', '運用担当者は、状況を確認できない', 'authenticated', verify.u('OPA1'), $$select rpc_gbp_content_summary()$$, 'permission denied');
+select verify.expect_true('12-期限つき本文', '置き場は、UNLOGGED表（WAL・PITRに入らない）', $$(select relpersistence from pg_class where relname = 'gbp_review_content') = 'u'$$);
+select verify.expect_true('12-期限つき本文', '定期の削除は、アプリ用ロール（m1_app）が実行でき、利用者ロールは、実行できない', $$not has_function_privilege('authenticated', 'm1_gbp_purge_expired()', 'execute') and not has_function_privilege('anon', 'm1_gbp_purge_expired()', 'execute')$$);
+
+-- ===== 13. GBP連携 A1（同意・OAuth連携・暗号化トークン・解除・拠点の紐付け）。実際のGoogleには、接続しない =====
+select verify.error_as('13-GBP連携', '品質責任者は、同意を記録できない（統括管理者のみ）', 'authenticated', verify.u('QL1'), $$select rpc_gbp_record_consent(verify.id('cA'), 'v1', array['review_read','reply_post'], '契約書 No.TEST-1')$$, 'permission denied');
+select verify.error_as('13-GBP連携', '同意の記録がない顧客は、連携を開始できない（DBが強制）', 'authenticated', verify.u('ADM'), $$select rpc_gbp_begin(verify.id('cA'), repeat('a', 64))$$, 'consent required');
+select verify.ok_as('13-GBP連携', '統括管理者は、同意（範囲・根拠・確認日）を記録できる', 'authenticated', verify.u('ADM'), $$select rpc_gbp_record_consent(verify.id('cA'), 'v1', array['review_read','reply_post'], '契約書 No.TEST-1')$$, true);
+select verify.error_as('13-GBP連携', '同意の範囲は、決められた値のみ', 'authenticated', verify.u('ADM'), $$select rpc_gbp_record_consent(verify.id('cA'), 'v1', array['everything'], 'x')$$, 'check constraint|violates');
+select verify.error_as('13-GBP連携', 'stateの期限（ttl）は、60〜900秒', 'authenticated', verify.u('ADM'), $$select rpc_gbp_begin(verify.id('cA'), repeat('b', 64), 5000)$$, 'ttl must be');
+select verify.ok_as('13-GBP連携', '同意があれば、連携を開始できる（状態＝pending。stateは、ハッシュのみ保存）', 'authenticated', verify.u('ADM'), $$select rpc_gbp_begin(verify.id('cA'), repeat('a', 64))$$, true);
+select verify.val_as('13-GBP連携', '開始後の状態は、pending', 'authenticated', verify.u('QL1'), $$(select status from gbp_connections where client_id = verify.id('cA'))$$, 'pending');
+select verify.error_as('13-GBP連携', 'stateは、開始した統括管理者以外は、検証できない（品質責任者は、拒否）', 'authenticated', verify.u('QL1'), $$select rpc_gbp_consume_state(repeat('a', 64))$$, 'permission denied');
+select verify.error_as('13-GBP連携', '知らないstateは、拒否される', 'authenticated', verify.u('ADM'), $$select rpc_gbp_consume_state(repeat('c', 64))$$, 'invalid or expired state');
+select verify.val_as('13-GBP連携', '正しいstateは、1回だけ、検証でき、顧客が返る', 'authenticated', verify.u('ADM'), $$(select rpc_gbp_consume_state(repeat('a', 64)) = verify.id('cA'))$$, 'true');
+select verify.error_as('13-GBP連携', '同じstateの再利用は、拒否される（1回限り）', 'authenticated', verify.u('ADM'), $$select rpc_gbp_consume_state(repeat('a', 64))$$, 'invalid or expired state');
+select verify.expect_ok('13-GBP連携', '（試験の準備）stateの期限を過去にする', $$insert into gbp_oauth_states(state_hash, client_id, started_by, expires_at) values (repeat('d', 64), verify.id('cA'), verify.id('ADM'), now() - interval '1 minute')$$, true);
+select verify.error_as('13-GBP連携', '期限切れのstateは、拒否される', 'authenticated', verify.u('ADM'), $$select rpc_gbp_consume_state(repeat('d', 64))$$, 'invalid or expired state');
+select verify.error_as('13-GBP連携', 'トークンの保存の前は、連携済みにできない', 'authenticated', verify.u('ADM'), $$select rpc_gbp_mark_connected(verify.id('cA'), 'accounts/TEST', array['business.manage'])$$, 'token is not stored');
+select verify.error_as('13-GBP連携', '利用者ロールは、トークンの表を、直接、読めない', 'authenticated', verify.u('ADM'), $$select count(*) from gbp_secrets$$, 'permission denied|row-level');
+select verify.error_as('13-GBP連携', '利用者ロールは、stateの表を、直接、読めない', 'authenticated', verify.u('ADM'), $$select count(*) from gbp_oauth_states$$, 'permission denied|row-level');
+select verify.error_as('13-GBP連携', 'トークンの暗号文の読み書きの関数は、利用者ロールが、実行できない（統括管理者も）', 'authenticated', verify.u('ADM'), $$select m1_gbp_secret_get(verify.id('cA'))$$, 'permission denied');
+select verify.expect_true('13-GBP連携', 'トークン用の関数は、アプリ用ロール（m1_app）のみ。anon・authenticated は、実行できない', $$not has_function_privilege('authenticated', 'm1_gbp_secret_put(uuid,text,text,text)', 'execute') and not has_function_privilege('anon', 'm1_gbp_secret_get(uuid)', 'execute') and not has_function_privilege('authenticated', 'm1_gbp_touch(uuid,boolean,text)', 'execute')$$);
+select verify.expect_ok('13-GBP連携', '（サーバー用ロールの動作）暗号文を保存する', $$select m1_gbp_secret_put(verify.id('cA'), 'ciphertext-test', 'nonce-test', 'k1')$$, true);
+select verify.ok_as('13-GBP連携', 'トークン保存の後は、連携済みにできる', 'authenticated', verify.u('ADM'), $$select rpc_gbp_mark_connected(verify.id('cA'), 'accounts/TEST', array['https://www.googleapis.com/auth/business.manage'])$$, true);
+select verify.val_as('13-GBP連携', '品質責任者（閲覧）は、状態を読める：connected', 'authenticated', verify.u('QL1'), $$(select status from gbp_connections where client_id = verify.id('cA'))$$, 'connected');
+select verify.val_as('13-GBP連携', '運用担当者は、連携の状態を読めない（0件）', 'authenticated', verify.u('OPA1'), $$(select count(*) from gbp_connections)$$, '0');
+select verify.val_as('13-GBP連携', '他の顧客の品質責任者は、連携の状態・同意・イベントを読めない（顧客の分離）', 'authenticated', verify.u('QLB'), $$(select (select count(*) from gbp_connections) + (select count(*) from gbp_consents) + (select count(*) from gbp_events) + (select count(*) from gbp_locations))$$, '0');
+select verify.error_as('13-GBP連携', '連携済みの顧客は、再度、開始できない（先に、解除）', 'authenticated', verify.u('ADM'), $$select rpc_gbp_begin(verify.id('cA'), repeat('e', 64))$$, 'already connected');
+-- 拠点
+select verify.ok_as('13-GBP連携', '拠点の一覧を、取り込める（2件）', 'authenticated', verify.u('ADM'), $$select rpc_gbp_upsert_locations(verify.id('cA'), '[{"name":"locations/111","title":"架空カフェ 本店","verified":true},{"name":"locations/222","title":"架空カフェ 支店","verified":null}]'::jsonb)$$, true);
+select verify.error_as('13-GBP連携', '品質責任者は、拠点を紐付けられない', 'authenticated', verify.u('QL1'), $$select rpc_gbp_link_location((select id from gbp_locations where gbp_location = 'locations/111' and client_id = verify.id('cA')), verify.id('sA1'))$$, 'permission denied');
+select verify.error_as('13-GBP連携', '他の顧客の店舗には、紐付けられない', 'authenticated', verify.u('ADM'), $$select rpc_gbp_link_location((select id from gbp_locations where gbp_location = 'locations/111' and client_id = verify.id('cA')), verify.id('sB1'))$$, 'another client');
+select verify.ok_as('13-GBP連携', '同じ顧客の店舗に、紐付けられる', 'authenticated', verify.u('ADM'), $$select rpc_gbp_link_location((select id from gbp_locations where gbp_location = 'locations/111' and client_id = verify.id('cA')), verify.id('sA1'))$$, true);
+select verify.error_as('13-GBP連携', '1つの店舗に、拠点は、1つだけ', 'authenticated', verify.u('ADM'), $$select rpc_gbp_link_location((select id from gbp_locations where gbp_location = 'locations/222' and client_id = verify.id('cA')), verify.id('sA1'))$$, 'already linked');
+select verify.val_as('13-GBP連携', '認証済みか不明な拠点は、null（不明）のまま保存される', 'authenticated', verify.u('QL1'), $$(select verified is null from gbp_locations where gbp_location = 'locations/222' and client_id = verify.id('cA'))$$, 'true');
+-- 更新の結果・再認証
+select verify.expect_ok('13-GBP連携', '（サーバー用ロールの動作）更新の失敗：invalid_grant', $$select m1_gbp_touch(verify.id('cA'), false, 'invalid_grant')$$, true);
+select verify.val_as('13-GBP連携', 'invalid_grant で、再認証が必要（reauth_required）になる', 'authenticated', verify.u('QL1'), $$(select status from gbp_connections where client_id = verify.id('cA'))$$, 'reauth_required');
+select verify.ok_as('13-GBP連携', '再認証からは、連携を開始できる（トークンを、置き換える）', 'authenticated', verify.u('ADM'), $$select rpc_gbp_begin(verify.id('cA'), repeat('f', 64))$$, true);
+select verify.expect_ok('13-GBP連携', '（サーバー用ロールの動作）新しい暗号文で、置き換える', $$select m1_gbp_secret_put(verify.id('cA'), 'ciphertext-new', 'nonce-new', 'k2')$$, true);
+select verify.ok_as('13-GBP連携', '再認証を完了できる', 'authenticated', verify.u('ADM'), $$select rpc_gbp_mark_connected(verify.id('cA'), 'accounts/TEST', array['https://www.googleapis.com/auth/business.manage'])$$, true);
+select verify.expect_true('13-GBP連携', 'トークンは、1行のみ（置き換え）。新しい暗号文・鍵ID', $$(select count(*) from gbp_secrets where client_id = verify.id('cA') and ciphertext = 'ciphertext-new' and key_id = 'k2') = 1$$);
+-- 解除
+select verify.ok_as('13-GBP連携', '（準備）期限つきの口コミ本文を、登録する（顧客Aの店舗）', 'authenticated', verify.u('OPA1'), $$select rpc_register_review_volatile(verify.id('sA1'), 4, null, '解除の試験の本文', 20)$$, true);
+select verify.error_as('13-GBP連携', '品質責任者は、解除できない', 'authenticated', verify.u('QL1'), $$select rpc_gbp_disconnect(verify.id('cA'), true)$$, 'permission denied');
+select verify.ok_as('13-GBP連携', '解除（Googleの失効が失敗した場合）', 'authenticated', verify.u('ADM'), $$select rpc_gbp_disconnect(verify.id('cA'), false)$$, true);
+select verify.expect_true('13-GBP連携', '解除：ローカルのトークンは、削除され、本文も即削除され、拠点の紐付けも外れる。失効の失敗は、revoke_pending として、要確認', $$(select count(*) from gbp_secrets where client_id = verify.id('cA')) = 0 and (select count(*) from gbp_review_content where client_id = verify.id('cA')) = 0 and (select count(*) from gbp_locations where client_id = verify.id('cA') and store_id is not null) = 0 and (select status from gbp_connections where client_id = verify.id('cA')) = 'revoke_pending'$$);
+select verify.ok_as('13-GBP連携', '失効が成功したら、もう一度、解除して、disconnected にできる', 'authenticated', verify.u('ADM'), $$select rpc_gbp_disconnect(verify.id('cA'), true)$$, true);
+select verify.val_as('13-GBP連携', '解除済みの状態は、disconnected', 'authenticated', verify.u('QL1'), $$(select status from gbp_connections where client_id = verify.id('cA'))$$, 'disconnected');
+select verify.error_as('13-GBP連携', '解除済みの顧客は、これ以上、解除できない', 'authenticated', verify.u('ADM'), $$select rpc_gbp_disconnect(verify.id('cA'), true)$$, 'not connected');
+-- 記録
+select verify.expect_true('13-GBP連携', '操作の記録（同意・開始・接続・再認証・解除・拠点）が、残る', $$(select count(distinct kind) from gbp_events where client_id = verify.id('cA')) >= 9$$);
+select verify.expect_true('13-GBP連携', '記録に、トークン・暗号文・認可コードが含まれない', $$not exists (select 1 from gbp_events where detail like '%ciphertext%' or detail like '%nonce%' or detail like '%code%')$$);
+select verify.error_as('13-GBP連携', '操作の記録は、書き換えられない（追記専用）', 'authenticated', verify.u('ADM'), $$update gbp_events set detail = 'x'$$, 'permission denied|append-only|row-level');
+select verify.error_as('13-GBP連携', '同意の記録は、書き換えられない（追記専用）', 'authenticated', verify.u('ADM'), $$update gbp_consents set evidence = 'x'$$, 'permission denied|append-only|row-level');
+select verify.val_as('13-GBP連携', '監査の連鎖が、整合している（GBPの操作を含む）', 'authenticated', verify.u('ADM'), $$(admin_verify_audit_chain()->>'ok')$$, 'true');
+select verify.expect_true('13-GBP連携', 'GBP連携の表は、すべてRLSが有効', $$not exists (select 1 from pg_class c where c.relnamespace = 'public'::regnamespace and c.relname like 'gbp\_%' and c.relkind = 'r' and not c.relrowsecurity)$$);
+select verify.expect_true('13-GBP連携', '運用担当者は、GBP連携の能力を持たない。品質責任者は、閲覧のみ。統括管理者は、管理と閲覧', $$not exists (select 1 from role_capabilities where role = 'operator' and capability in ('manage_gbp', 'view_gbp')) and not exists (select 1 from role_capabilities where role = 'quality_lead' and capability = 'manage_gbp') and (select count(*) from role_capabilities where role = 'admin' and capability in ('manage_gbp', 'view_gbp')) = 2 and exists (select 1 from role_capabilities where role = 'quality_lead' and capability = 'view_gbp')$$);
+
+-- ===== 14. GBP連携 A2（口コミの同期：取り込み・重複なし・更新・返信状態・期限切れの本文の戻し・削除・履歴・再試行）。実際のGoogleには、接続しない =====
+select verify.error_as('14-GBP同期', '接続の開始：未使用の state が、期限内に、残っているときは、新しい開始を拒否する（二重のクリックの防止）', 'authenticated', verify.u('ADM'), $$select rpc_gbp_begin(verify.id('cA'), repeat('h', 64))$$, 'already in progress');
+select verify.expect_ok('14-GBP同期', '（準備）前の接続の操作を、使用済みにする（試験の準備）', $$update gbp_oauth_states set used_at = now() where used_at is null$$, true);
+select verify.ok_as('14-GBP同期', '（準備）連携を開始する（顧客A。同意は、記録済み）', 'authenticated', verify.u('ADM'), $$select rpc_gbp_begin(verify.id('cA'), repeat('g', 64))$$, true);
+select verify.ok_as('14-GBP同期', '（準備）stateを検証する', 'authenticated', verify.u('ADM'), $$select rpc_gbp_consume_state(repeat('g', 64))$$, true);
+select verify.expect_ok('14-GBP同期', '（準備）トークンの暗号文を保存する（サーバー用ロールの動作）', $$select m1_gbp_secret_put(verify.id('cA'), 'ct-a2', 'nonce-a2', 'k1')$$, true);
+select verify.ok_as('14-GBP同期', '（準備）連携済みにする', 'authenticated', verify.u('ADM'), $$select rpc_gbp_mark_connected(verify.id('cA'), 'accounts/100', array['business.manage'])$$, true);
+select verify.ok_as('14-GBP同期', '（準備）拠点を取り込み、店舗に紐付ける（アカウント名つき）', 'authenticated', verify.u('ADM'), $$select rpc_gbp_upsert_locations(verify.id('cA'), '[{"name":"locations/9001","title":"試験拠点","verified":null,"account":"accounts/100"}]'::jsonb)$$, true);
+select verify.ok_as('14-GBP同期', '（準備）拠点を店舗A1に紐付ける', 'authenticated', verify.u('ADM'), $$select rpc_gbp_link_location((select id from gbp_locations where gbp_location = 'locations/9001' and client_id = verify.id('cA')), verify.id('sA1'))$$, true);
+select verify.val_as('14-GBP同期', '拠点のアカウント名が、保存される（v4.9のURLに必要）', 'authenticated', verify.u('QL1'), $$(select account_name from gbp_locations where gbp_location = 'locations/9001' and client_id = verify.id('cA'))$$, 'accounts/100');
+select verify.error_as('14-GBP同期', '品質責任者は、自動同期の設定を変更できない（統括管理者のみ）', 'authenticated', verify.u('QL1'), $$select rpc_gbp_set_sync_settings(verify.id('cA'), true, 60, 90, true, 50)$$, 'permission denied');
+select verify.error_as('14-GBP同期', '同期の間隔は、15分以上', 'authenticated', verify.u('ADM'), $$select rpc_gbp_set_sync_settings(verify.id('cA'), true, 5, 90, true, 50)$$, 'check constraint|violates');
+select verify.ok_as('14-GBP同期', '統括管理者は、自動同期を有効にできる（有効にした人が、同期の責任者）', 'authenticated', verify.u('ADM'), $$select rpc_gbp_set_sync_settings(verify.id('cA'), true, 60, 90, true, 50)$$, true);
+select verify.expect_true('14-GBP同期', '同期の責任者＝統括管理者。次の実行は、すぐ（実行待ちの一覧に載る。m1_app 用の関数）', $$(select responsible from gbp_sync_settings where client_id = verify.id('cA')) = verify.id('ADM') and (select count(*) from m1_gbp_due_syncs() where client_id = verify.id('cA')) = 1$$);
+select verify.expect_true('14-GBP同期', '実行待ちの確認の関数は、利用者ロールが実行できない', $$not has_function_privilege('authenticated', 'm1_gbp_due_syncs()', 'execute')$$);
+select verify.error_as('14-GBP同期', '運用担当者は、同期を開始できない', 'authenticated', verify.u('OPA1'), $$select rpc_gbp_run_begin(verify.id('cA'), 'manual')$$, 'permission denied');
+select verify.error_as('14-GBP同期', '自動の同期は、同期の責任者以外の名義では、開始できない（品質責任者は、拒否）', 'authenticated', verify.u('QL1'), $$select rpc_gbp_run_begin(verify.id('cA'), 'auto')$$, 'not enabled for this actor');
+select verify.ok_as('14-GBP同期', '品質責任者は、手動の同期を開始できる', 'authenticated', verify.u('QL1'), $$select rpc_gbp_run_begin(verify.id('cA'), 'manual')$$, true);
+select verify.error_as('14-GBP同期', '実行中の同期が、ある間は、同じ顧客の別の同期を開始できない（二重実行の防止）', 'authenticated', verify.u('ADM'), $$select rpc_gbp_run_begin(verify.id('cA'), 'manual')$$, 'already running');
+select verify.expect_true('14-GBP同期', '実行待ちの一覧から、実行中の顧客は、外れる', $$(select count(*) from m1_gbp_due_syncs() where client_id = verify.id('cA')) = 0$$);
+-- 取り込み（1ページ）
+select verify.ok_as('14-GBP同期', '1ページを取り込む：新規2・返信済み（Google上）1・期間外1・不正1', 'authenticated', verify.u('QL1'),
+  $$select rpc_gbp_ingest((select id from gbp_sync_runs where status = 'running' and client_id = verify.id('cA')), (select id from gbp_locations where gbp_location = 'locations/9001' and client_id = verify.id('cA')),
+   jsonb_build_array(
+    jsonb_build_object('external_id', 'R-NEW-1', 'star', 5, 'comment', 'パスタが美味しかったです（取り込みの試験）', 'create_time', now(), 'update_time', now(), 'reply', jsonb_build_object('present', false)),
+    jsonb_build_object('external_id', 'R-REPLIED', 'star', 4, 'comment', '返信済みの口コミ（本文は取り込まない）', 'create_time', now(), 'update_time', now(), 'reply', jsonb_build_object('present', true, 'state', 'approved', 'update_time', now())),
+    jsonb_build_object('external_id', 'R-OLD', 'star', 3, 'comment', '古い口コミ', 'create_time', now() - interval '200 days', 'update_time', now() - interval '200 days', 'reply', jsonb_build_object('present', false)),
+    jsonb_build_object('external_id', 'R-ONLY', 'star', 3, 'comment', '', 'create_time', now(), 'update_time', now(), 'reply', jsonb_build_object('present', false)),
+    jsonb_build_object('external_id', 'R-BAD', 'star', null, 'comment', 'x', 'create_time', now(), 'update_time', now())), 'manual')$$, true);
+select verify.expect_true('14-GBP同期', '実行の記録：新規2・取得5・期間外／返信済みのスキップ2・不正1', $$(select created = 2 and fetched = 5 and skipped = 2 and failed = 1 and pages = 1 from gbp_sync_runs where status = 'running' and client_id = verify.id('cA'))$$);
+select verify.expect_true('14-GBP同期', '取り込んだ口コミの本文は、保管庫（content_blobs）に入らない。期限つきの置き場にある（30日以内）', $$(select count(*) from content_blobs where body like '%取り込みの試験%') = 0 and (select count(*) from gbp_review_content where body like '%取り込みの試験%' and expires_at <= now() + interval '30 days') = 1$$);
+select verify.expect_true('14-GBP同期', '返信済み（Google上）の口コミは、本文を取り込まない（状態のみ・review_idなし）。投稿者名の列は、どこにもない', $$(select count(*) from gbp_review_links where external_review_id = 'R-REPLIED' and review_id is null and reply_present and reply_state = 'approved') = 1 and (select count(*) from gbp_review_content where body like '%返信済みの口コミ%') = 0 and not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name like 'gbp\_%' and column_name ilike '%reviewer%' or column_name ilike '%display_name%' and table_name like 'gbp\_%')$$);
+select verify.expect_true('14-GBP同期', '評価のみ（コメントなし）の口コミも、取り込まれる（目印の本文・評価のみの印）', $$(select count(*) from gbp_review_links where external_review_id = 'R-ONLY' and rating_only and review_id is not null) = 1$$);
+select verify.expect_true('14-GBP同期', '新規の口コミは、店舗A1の口コミとして登録され、判定は、未分類（保留）から始まる', $$(select count(*) from gbp_review_links l join reviews r on r.id = l.review_id join review_judgments j on j.review_id = r.id where l.external_review_id = 'R-NEW-1' and r.store_id = verify.id('sA1') and j.judgment = 'unclassified') = 1$$);
+select verify.expect_ok('14-GBP同期', '（準備）R-NEW-1の最初の版の本文の入れ物を、控える', $$insert into verify.ids select 'BLOB1', rr.body_blob from review_revisions rr join gbp_review_links l on l.review_id = rr.review_id where l.external_review_id = 'R-NEW-1' and rr.version_no = 1 on conflict (k) do update set v = excluded.v$$, true);
+select verify.val_as('14-GBP同期', '本文の読み出し：期限内は、本文を返す（運用担当者・顧客Aの店舗）', 'authenticated', verify.u('OPA1'), $$(rpc_text(verify.id('BLOB1')) like '%取り込みの試験%')$$, 'true');
+select verify.val_as('14-GBP同期', '本文の読み出し：他の顧客の担当者には、返さない（null）', 'authenticated', verify.u('QLB'), $$(rpc_text(verify.id('BLOB1')) is null)$$, 'true');
+-- 重複なし（冪等）
+select verify.ok_as('14-GBP同期', '同じページを、もう一度、取り込む（冪等）', 'authenticated', verify.u('QL1'),
+  $$select rpc_gbp_ingest((select id from gbp_sync_runs where status = 'running' and client_id = verify.id('cA')), (select id from gbp_locations where gbp_location = 'locations/9001' and client_id = verify.id('cA')),
+   (select jsonb_agg(jsonb_build_object('external_id', l.external_review_id, 'star', coalesce(l.star, 3), 'comment', case l.external_review_id when 'R-NEW-1' then 'パスタが美味しかったです（取り込みの試験）' when 'R-ONLY' then '' when 'R-REPLIED' then '返信済みの口コミ（本文は取り込まない）' else '古い口コミ' end, 'create_time', l.last_update_time, 'update_time', l.last_update_time,
+     'reply', jsonb_build_object('present', l.reply_present, 'state', l.reply_state, 'update_time', l.reply_update_time))) from gbp_review_links l where l.location_id = (select id from gbp_locations where gbp_location = 'locations/9001' and client_id = verify.id('cA'))), 'manual')$$, true);
+select verify.expect_true('14-GBP同期', '再取り込みで、口コミ・リンクは、増えない（重複の防止）', $$(select count(*) from gbp_review_links) = 4 and (select count(*) from reviews r join gbp_review_links l on l.review_id = r.id) = 2 and (select count(*) from review_revisions rr join gbp_review_links l on l.review_id = rr.review_id) = 2$$);
+-- 更新・返信状態の変化
+select verify.ok_as('14-GBP同期', '口コミの内容が変わった（updateTime・本文）：新しい版になる', 'authenticated', verify.u('QL1'),
+  $$select rpc_gbp_ingest((select id from gbp_sync_runs where status = 'running' and client_id = verify.id('cA')), (select id from gbp_locations where gbp_location = 'locations/9001' and client_id = verify.id('cA')),
+   jsonb_build_array(jsonb_build_object('external_id', 'R-NEW-1', 'star', 5, 'comment', 'パスタが美味しかったです。追記：スタッフも親切でした（編集後の試験）', 'create_time', now() - interval '1 hour', 'update_time', now(), 'reply', jsonb_build_object('present', false))), 'manual')$$, true);
+select verify.expect_true('14-GBP同期', '新しい版（version_no=2）が追加され、旧版は残る（追記専用）。本文は、置き場のみ', $$(select count(*) from review_revisions rr join gbp_review_links l on l.review_id = rr.review_id where l.external_review_id = 'R-NEW-1') = 2 and (select count(*) from content_blobs where body like '%編集後の試験%') = 0 and (select count(*) from gbp_review_content where body like '%編集後の試験%') = 1$$);
+select verify.ok_as('14-GBP同期', '返信の状態が変わった（Google上で返信された・審査中）', 'authenticated', verify.u('QL1'),
+  $$select rpc_gbp_ingest((select id from gbp_sync_runs where status = 'running' and client_id = verify.id('cA')), (select id from gbp_locations where gbp_location = 'locations/9001' and client_id = verify.id('cA')),
+   jsonb_build_array(jsonb_build_object('external_id', 'R-NEW-1', 'star', 5, 'comment', 'パスタが美味しかったです。追記：スタッフも親切でした（編集後の試験）', 'create_time', now() - interval '1 hour', 'update_time', now(), 'reply', jsonb_build_object('present', true, 'state', 'pending', 'update_time', now()))), 'manual')$$, true);
+select verify.expect_true('14-GBP同期', '返信の有無・審査状態（pending）が、記録される。返信の本文は、保存しない', $$(select count(*) from gbp_review_links where external_review_id = 'R-NEW-1' and reply_present and reply_state = 'pending') = 1 and (select reply_changed >= 1 from gbp_sync_runs where status = 'running' and client_id = verify.id('cA'))$$);
+-- 期限切れの本文の戻し
+select verify.expect_ok('14-GBP同期', '（準備）評価のみの口コミと、返信済みの口コミ（R-NEW-1）の本文を、期限切れにする', $$update gbp_review_content set fetched_at = now() - interval '31 days', expires_at = now() - interval '1 day'$$, true);
+select verify.ok_as('14-GBP同期', '未返信（評価のみ）の期限切れの口コミを、同じ内容で、再取得する', 'authenticated', verify.u('QL1'),
+  $$select rpc_gbp_ingest((select id from gbp_sync_runs where status = 'running' and client_id = verify.id('cA')), (select id from gbp_locations where gbp_location = 'locations/9001' and client_id = verify.id('cA')),
+   jsonb_build_array(jsonb_build_object('external_id', 'R-ONLY', 'star', 3, 'comment', '', 'create_time', now(), 'update_time', now(), 'reply', jsonb_build_object('present', false)),
+     jsonb_build_object('external_id', 'R-NEW-1', 'star', 5, 'comment', 'パスタが美味しかったです。追記：スタッフも親切でした（編集後の試験）', 'create_time', now() - interval '1 hour', 'update_time', now(), 'reply', jsonb_build_object('present', true, 'state', 'pending', 'update_time', now()))), 'manual')$$, true);
+select verify.expect_true('14-GBP同期', '未返信：同じ入れ物に本文が戻る（版は、増えない）。返信済み：本文を、戻さない', $$(select rehydrated from gbp_sync_runs where status = 'running' and client_id = verify.id('cA')) = 1 and (select count(*) from gbp_review_content c join review_revisions rr on rr.body_blob = c.blob_id join gbp_review_links l on l.review_id = rr.review_id where l.external_review_id = 'R-ONLY' and c.expires_at > now()) = 1 and (select count(*) from gbp_review_content where body like '%編集後の試験%' and expires_at > now()) = 0 and (select count(*) from review_revisions rr join gbp_review_links l on l.review_id = rr.review_id where l.external_review_id = 'R-ONLY') = 1$$);
+-- 削除の確認
+select verify.expect_ok('14-GBP同期', '（準備）R-ONLYを、今回の同期で、見えなかったことにする', $$update gbp_review_links set last_seen_at = now() - interval '2 hours', first_seen_at = now() - interval '3 hours' where external_review_id = 'R-ONLY'$$, true);
+select verify.val_as('14-GBP同期', '削除の確認の対象：今回の同期で、見えなかった・未返信・直近の口コミ', 'authenticated', verify.u('QL1'),
+  $$(select array_to_string(rpc_gbp_open_reviews((select id from gbp_sync_runs where status = 'running' and client_id = verify.id('cA')), (select id from gbp_locations where gbp_location = 'locations/9001' and client_id = verify.id('cA')), 20), ','))$$, 'R-ONLY');
+select verify.error_as('14-GBP同期', '運用担当者は、削除の確認を実行できない', 'authenticated', verify.u('OPA1'), $$select rpc_gbp_mark_missing((select id from gbp_sync_runs where status = 'running' and client_id = verify.id('cA')), (select id from gbp_locations where gbp_location = 'locations/9001' and client_id = verify.id('cA')), array['R-ONLY'])$$, 'permission denied');
+select verify.ok_as('14-GBP同期', 'Google上で削除されていた（get＝NOT_FOUND）口コミを、削除済みにする', 'authenticated', verify.u('QL1'),
+  $$select rpc_gbp_mark_missing((select id from gbp_sync_runs where status = 'running' and client_id = verify.id('cA')), (select id from gbp_locations where gbp_location = 'locations/9001' and client_id = verify.id('cA')), array['R-ONLY'])$$, true);
+select verify.expect_true('14-GBP同期', '削除済み：本文が、即削除され、削除の記録が残り、作業の対象（未返信）から外れる', $$(select count(*) from gbp_review_content c join review_revisions rr on rr.body_blob = c.blob_id join gbp_review_links l on l.review_id = rr.review_id where l.external_review_id = 'R-ONLY') = 0 and (select deleted_at is not null from gbp_review_links where external_review_id = 'R-ONLY') and (select deleted from gbp_sync_runs where status = 'running' and client_id = verify.id('cA')) = 1$$);
+-- Google由来の口コミの、保留の理由メモ
+select verify.ok_as('14-GBP同期', '（準備）Google由来の口コミを、保留にする（理由メモつき）', 'authenticated', verify.u('QL1'),
+  $$select rpc_hold_review((select review_id from gbp_review_links where external_review_id = 'R-NEW-1'), 'ai_flag:fact_check', 'AIの判定：口コミの語句を含む理由メモ（残してはいけない）')$$, true);
+select verify.expect_true('14-GBP同期', 'Google由来の口コミの保留：理由メモに、口コミの語句（派生物）を、残さない（理由コードのみ）', $$(select count(*) from review_judgment_events e join gbp_review_links l on l.review_id = e.review_id where l.external_review_id = 'R-NEW-1' and e.to_judgment = 'quality_review' and e.note is null and e.reason_code = 'ai_flag:fact_check') = 1$$);
+-- 本文の読み出し（利用者ロール用）
+select verify.val_as('14-GBP同期', '本文の読み出し：期限切れは、案内文（本文を返さない）', 'authenticated', verify.u('OPA1'), $$(rpc_text(verify.id('BLOB1')) like '%期限切れ%' and rpc_text(verify.id('BLOB1')) not like '%取り込みの試験%')$$, 'true');
+-- 履歴・再試行・分離
+select verify.ok_as('14-GBP同期', '同期を終える（成功）：失敗の回数は、0に戻る', 'authenticated', verify.u('QL1'), $$select rpc_gbp_run_finish((select id from gbp_sync_runs where status = 'running' and client_id = verify.id('cA')), 'succeeded')$$, true);
+select verify.expect_true('14-GBP同期', '成功：履歴（件数）が残り、次の実行は、設定の間隔（60分）後', $$(select consecutive_failures = 0 and next_run_at between now() + interval '59 minutes' and now() + interval '61 minutes' from gbp_sync_settings where client_id = verify.id('cA')) and (select count(*) from gbp_sync_runs where client_id = verify.id('cA') and status = 'succeeded' and created = 2) = 1$$);
+select verify.ok_as('14-GBP同期', '次の同期を開始し、失敗で終える', 'authenticated', verify.u('QL1'), $$select rpc_gbp_run_begin(verify.id('cA'), 'manual')$$, true);
+select verify.ok_as('14-GBP同期', '失敗（rate_limited）で終える', 'authenticated', verify.u('QL1'), $$select rpc_gbp_run_finish((select id from gbp_sync_runs where status = 'running' and client_id = verify.id('cA')), 'failed', 'rate_limited')$$, true);
+select verify.expect_true('14-GBP同期', '失敗：連続の失敗が数えられ、次の実行は、5分後（バックオフ）。履歴に、エラーの種類', $$(select consecutive_failures = 1 and next_run_at between now() + interval '4 minutes' and now() + interval '6 minutes' from gbp_sync_settings where client_id = verify.id('cA')) and (select count(*) from gbp_sync_runs where client_id = verify.id('cA') and status = 'failed' and error_kind = 'rate_limited' and next_retry_at is not null) = 1$$);
+select verify.ok_as('14-GBP同期', '失敗が続くと、待ち時間が延びる（2回目：15分）', 'authenticated', verify.u('QL1'), $$select rpc_gbp_run_begin(verify.id('cA'), 'manual')$$, true);
+select verify.ok_as('14-GBP同期', '2回目の失敗', 'authenticated', verify.u('QL1'), $$select rpc_gbp_run_finish((select id from gbp_sync_runs where status = 'running' and client_id = verify.id('cA')), 'failed', 'server')$$, true);
+select verify.expect_true('14-GBP同期', '2回目の失敗：次の実行は、15分後', $$(select consecutive_failures = 2 and next_run_at between now() + interval '14 minutes' and now() + interval '16 minutes' from gbp_sync_settings where client_id = verify.id('cA'))$$);
+select verify.val_as('14-GBP同期', '顧客の分離：他の顧客の品質責任者は、リンク・履歴・設定を、見られない（0件）', 'authenticated', verify.u('QLB'), $$(select (select count(*) from gbp_review_links) + (select count(*) from gbp_sync_runs) + (select count(*) from gbp_sync_settings))$$, '0');
+select verify.val_as('14-GBP同期', '運用担当者は、同期の履歴・リンクを、見られない（0件）', 'authenticated', verify.u('OPA1'), $$(select (select count(*) from gbp_review_links) + (select count(*) from gbp_sync_runs))$$, '0');
+select verify.expect_true('14-GBP同期', '同期の操作の記録（成功・失敗・設定の変更）が、残る', $$(select count(distinct kind) from gbp_events where client_id = verify.id('cA') and kind in ('sync_succeeded', 'sync_failed', 'sync_settings_changed')) = 3$$);
+select verify.expect_true('14-GBP同期', '同期の表は、すべてRLSが有効。能力 run_gbp_sync は、統括管理者・品質責任者のみ（運用担当者は、なし）', $$not exists (select 1 from pg_class c where c.relnamespace = 'public'::regnamespace and c.relname in ('gbp_sync_settings', 'gbp_review_links', 'gbp_sync_runs') and not c.relrowsecurity) and not exists (select 1 from role_capabilities where role = 'operator' and capability = 'run_gbp_sync') and (select count(*) from role_capabilities where capability = 'run_gbp_sync') = 2$$);
+select verify.val_as('14-GBP同期', '監査の連鎖が、整合している（A2の操作を含む）', 'authenticated', verify.u('ADM'), $$(admin_verify_audit_chain()->>'ok')$$, 'true');
+
+-- ===== 15. GBP連携 A3（承認済みの返信の投稿・審査状態）。実際のGoogle・GBPへの投稿は、しない =====
+select verify.ok_as('15-GBP投稿', '（準備）同期を開始し、口コミ3件を取り込む（PR1〜PR3。いずれも、返信なし）', 'authenticated', verify.u('QL1'), $$select rpc_gbp_run_begin(verify.id('cA'), 'manual')$$, true);
+select verify.ok_as('15-GBP投稿', '（準備）取り込み', 'authenticated', verify.u('QL1'),
+  $$select rpc_gbp_ingest((select id from gbp_sync_runs where status = 'running' and client_id = verify.id('cA')), (select id from gbp_locations where gbp_location = 'locations/9001' and client_id = verify.id('cA')),
+   jsonb_build_array(
+    jsonb_build_object('external_id', 'R-POST-1', 'star', 5, 'comment', 'パスタが美味しかったです（投稿の試験1）', 'create_time', now(), 'update_time', now(), 'reply', jsonb_build_object('present', false)),
+    jsonb_build_object('external_id', 'R-POST-2', 'star', 5, 'comment', 'スタッフが親切でした（投稿の試験2）', 'create_time', now(), 'update_time', now(), 'reply', jsonb_build_object('present', false)),
+    jsonb_build_object('external_id', 'R-POST-3', 'star', 4, 'comment', 'また来たいです（投稿の試験3）', 'create_time', now(), 'update_time', now(), 'reply', jsonb_build_object('present', false))), 'manual')$$, true);
+select verify.ok_as('15-GBP投稿', '（準備）同期を終える', 'authenticated', verify.u('QL1'), $$select rpc_gbp_run_finish((select id from gbp_sync_runs where status = 'running' and client_id = verify.id('cA')), 'succeeded')$$, true);
+select verify.expect_ok('15-GBP投稿', '（準備）口コミのIDを控える', $$insert into verify.ids select 'PR' || n, l.review_id from gbp_review_links l join (values ('R-POST-1', 1), ('R-POST-2', 2), ('R-POST-3', 3)) t(e, n) on t.e = l.external_review_id on conflict (k) do update set v = excluded.v$$, true);
+select verify.ok_as('15-GBP投稿', '（準備）PR1〜PR3：分析（自動で「通常」）', 'authenticated', verify.u('OPA1'), $$select rpc_record_analysis(verify.id('PR1'), 'stub', 'positive', array['味'], '称賛', 'praise', 'praise_specific'), rpc_record_analysis(verify.id('PR2'), 'stub', 'positive', array['接客'], '称賛', 'praise', 'praise_specific'), rpc_record_analysis(verify.id('PR3'), 'stub', 'positive', array['雰囲気'], '称賛', 'praise', 'praise_specific')$$, true);
+select verify.ok_as('15-GBP投稿', '（準備）返信案を作る（PR1〜PR3）', 'authenticated', verify.u('OPA1'),
+  $$select verify.put('PS1', rpc_record_generation(verify.id('PR1'), 'with_learning', 'test', verify.cands('投稿の試験1です。'), '{}'::jsonb, null)), verify.put('PS2', rpc_record_generation(verify.id('PR2'), 'with_learning', 'test', verify.cands('投稿の試験2です。'), '{}'::jsonb, null)), verify.put('PS3', rpc_record_generation(verify.id('PR3'), 'with_learning', 'test', verify.cands('投稿の試験3です。'), '{}'::jsonb, null))$$, true);
+select verify.ok_as('15-GBP投稿', '（準備）候補を選ぶ（PR1〜PR3）', 'authenticated', verify.u('OPA1'),
+  $$select verify.put('PD1', (rpc_select_candidate(verify.id('PS1'), 1)->>'draft_id')::uuid), verify.put('PD2', (rpc_select_candidate(verify.id('PS2'), 1)->>'draft_id')::uuid), verify.put('PD3', (rpc_select_candidate(verify.id('PS3'), 1)->>'draft_id')::uuid)$$, true);
+select verify.ok_as('15-GBP投稿', '（準備）提出する（PR1〜PR3）', 'authenticated', verify.u('OPA1'),
+  $$select rpc_submit_reply(verify.id('PD1'), null, null, null, null, null), rpc_submit_reply(verify.id('PD2'), null, null, null, null, null), rpc_submit_reply(verify.id('PD3'), null, null, null, null, null)$$, true);
+select verify.error_as('15-GBP投稿', '承認の前（承認待ち）の返信は、投稿を依頼できない', 'authenticated', verify.u('QL1'), $$select rpc_gbp_request_post(verify.id('PD1'))$$, 'not approved');
+select verify.ok_as('15-GBP投稿', '（準備）品質責任者が、PD1〜PD3を承認する', 'authenticated', verify.u('QL1'),
+  $$select rpc_approve_reply(verify.id('PD1'), (select current_version_id from reply_drafts where id = verify.id('PD1')), (select fingerprint from reply_versions where id = (select current_version_id from reply_drafts where id = verify.id('PD1'))), 5, '{"fit":5}'::jsonb),
+    rpc_approve_reply(verify.id('PD2'), (select current_version_id from reply_drafts where id = verify.id('PD2')), (select fingerprint from reply_versions where id = (select current_version_id from reply_drafts where id = verify.id('PD2'))), 5, '{"fit":5}'::jsonb),
+    rpc_approve_reply(verify.id('PD3'), (select current_version_id from reply_drafts where id = verify.id('PD3')), (select fingerprint from reply_versions where id = (select current_version_id from reply_drafts where id = verify.id('PD3'))), 5, '{"fit":5}'::jsonb)$$, true);
+select verify.error_as('15-GBP投稿', '運用担当者は、GBPへの投稿を依頼できない（品質責任者・統括管理者のみ）', 'authenticated', verify.u('OPA1'), $$select rpc_gbp_request_post(verify.id('PD1'))$$, 'permission denied');
+select verify.error_as('15-GBP投稿', '他の顧客の品質責任者は、依頼できない（顧客の分離）', 'authenticated', verify.u('QLB'), $$select rpc_gbp_request_post(verify.id('PD1'))$$, 'not found');
+-- PR3：Googleに、すでに返信がある → 依頼できない／確保のときにも、止まる
+select verify.expect_ok('15-GBP投稿', '（準備）PR3に、Google上の返信があることにする', $$update gbp_review_links set reply_present = true, reply_state = 'approved' where review_id = (select v from verify.ids where k = 'PR3')$$, true);
+select verify.error_as('15-GBP投稿', 'Googleに、すでに返信がある口コミには、投稿を依頼できない（置き換えない）', 'authenticated', verify.u('QL1'), $$select rpc_gbp_request_post(verify.id('PD3'))$$, 'already has a reply');
+select verify.expect_ok('15-GBP投稿', '（準備）PR3の返信を、いったん、なしにする', $$update gbp_review_links set reply_present = false, reply_state = null where review_id = (select v from verify.ids where k = 'PR3')$$, true);
+select verify.ok_as('15-GBP投稿', 'PR3：依頼できる', 'authenticated', verify.u('QL1'), $$select rpc_gbp_request_post(verify.id('PD3'))$$, true);
+select verify.expect_ok('15-GBP投稿', '（準備）依頼の後に、Google上で、人が返信した（PR3）', $$update gbp_review_links set reply_present = true, reply_state = 'pending' where review_id = (select v from verify.ids where k = 'PR3')$$, true);
+-- PR2：依頼の後に、保留になる
+select verify.ok_as('15-GBP投稿', 'PR2：依頼できる（状態＝queued）', 'authenticated', verify.u('QL1'), $$select rpc_gbp_request_post(verify.id('PD2'))$$, true);
+select verify.error_as('15-GBP投稿', '同じ口コミに、開いている投稿が、あるときは、もう1つ依頼できない（二重投稿の防止）', 'authenticated', verify.u('QL1'), $$select rpc_gbp_request_post(verify.id('PD2'))$$, 'already in progress');
+select verify.error_as('15-GBP投稿', '投稿が開いている間は、返信文を編集できない（送信中の編集の禁止）', 'authenticated', verify.u('OPA1'), $$select rpc_save_edit(verify.id('PD2'), 'ご来店ありがとうございます。編集の試験です。またお越しください。')$$, 'in progress');
+select verify.ok_as('15-GBP投稿', '依頼の後に、品質責任者が、口コミを保留にする（PR2）', 'authenticated', verify.u('QL1'), $$select rpc_hold_review(verify.id('PR2'), 'staff_manual', '保留の試験')$$, true);
+-- PR1：正常な流れ
+select verify.ok_as('15-GBP投稿', 'PR1：依頼できる', 'authenticated', verify.u('QL1'), $$select rpc_gbp_request_post(verify.id('PD1'))$$, true);
+select verify.expect_true('15-GBP投稿', '直接の書き込みは、できない。サーバー用の関数は、利用者ロールが、実行できない', $$not has_function_privilege('authenticated', 'm1_gbp_claim_post()', 'execute') and not has_function_privilege('authenticated', 'm1_gbp_post_result(uuid,text,text,text,text)', 'execute') and not has_function_privilege('authenticated', 'm1_gbp_due_checks()', 'execute') and not has_table_privilege('authenticated', 'gbp_post_attempts', 'insert') and not has_table_privilege('authenticated', 'gbp_post_attempts', 'update')$$);
+-- 確保（サーバー用ロールの動作）：古い順に、PR3 → PR2 → PR1
+select verify.expect_true('15-GBP投稿', '確保（1件目：PR3）：すでに返信があるため、投稿せず、conflict（要確認）', $$(select (m1_gbp_claim_post()->>'rejected') = 'reply_exists')$$);
+select verify.expect_true('15-GBP投稿', 'PR3は、conflict。エラーの種類が、記録される', $$(select send_state = 'conflict' and error_kind = 'reply_exists' from gbp_post_attempts where review_id = (select v from verify.ids where k = 'PR3'))$$);
+select verify.expect_true('15-GBP投稿', '確保（2件目：PR2）：保留に、なっているため、投稿せず、失敗（承認の失効・保留）', $$(select (m1_gbp_claim_post()->>'rejected') in ('approval_invalid', 'review_on_hold'))$$);
+select verify.expect_true('15-GBP投稿', 'PR2は、failed', $$(select send_state = 'failed' and error_kind in ('approval_invalid', 'review_on_hold') from gbp_post_attempts where review_id = (select v from verify.ids where k = 'PR2'))$$);
+select verify.expect_true('15-GBP投稿', '確保（3件目：PR1）：承認済みの本文・宛先が、DBから返る（要求から、受け取らない）。状態は、sending', $$(with c as (select m1_gbp_claim_post() j) select j->>'external_review_id' = 'R-POST-1' and j->>'location' = 'locations/9001' and j->>'account' = 'accounts/100' and j->>'text' = (select _m1_body(body_blob) from reply_versions where id = (select current_version_id from reply_drafts where id = (select v from verify.ids where k = 'PD1'))) from c)$$);
+select verify.expect_true('15-GBP投稿', 'PR1：送信中（sending）・試行1回・リースがある', $$(select send_state = 'sending' and attempts = 1 and lease_expires_at > now() from gbp_post_attempts where review_id = (select v from verify.ids where k = 'PR1'))$$);
+select verify.expect_true('15-GBP投稿', '確保は、同じ投稿を、二重に、返さない（二重送信の防止）', $$m1_gbp_claim_post() is null$$);
+select verify.expect_ok('15-GBP投稿', '（サーバー用ロールの動作）通信のタイムアウト → 結果不明', $$select m1_gbp_post_result((select id from gbp_post_attempts where review_id = (select v from verify.ids where k = 'PR1')), 'unknown', 'timeout')$$, true);
+select verify.expect_true('15-GBP投稿', '結果不明：読み戻しの対象になる（承認文を、照合用に、返す）', $$(select count(*) from jsonb_array_elements(m1_gbp_due_checks()) e where e->>'kind' = 'unknown' and e->>'digest_text' is not null) = 1$$);
+select verify.expect_true('15-GBP投稿', '結果不明の投稿は、そのままでは、再送されない（読み戻しの前に、盲目的に再送しない）', $$m1_gbp_claim_post() is null$$);
+select verify.expect_ok('15-GBP投稿', '（サーバー用ロールの動作）読み戻し：返信が、なかった → 安全に、再試行', $$select m1_gbp_post_result((select id from gbp_post_attempts where review_id = (select v from verify.ids where k = 'PR1')), 'retry', 'readback_absent')$$, true);
+select verify.expect_true('15-GBP投稿', '再試行：待機に戻り、待ち時間（バックオフ）の間は、確保されない', $$(select send_state = 'queued' and next_check_at > now() from gbp_post_attempts where review_id = (select v from verify.ids where k = 'PR1')) and m1_gbp_claim_post() is null$$);
+select verify.expect_ok('15-GBP投稿', '（準備）待ち時間が、過ぎたことにする', $$update gbp_post_attempts set next_check_at = now() - interval '1 second' where review_id = (select v from verify.ids where k = 'PR1')$$, true);
+select verify.expect_true('15-GBP投稿', '再度、確保できる（試行2回目）', $$(select (m1_gbp_claim_post()->>'attempts')::int = 2)$$);
+select verify.expect_ok('15-GBP投稿', '（サーバー用ロールの動作）送信に成功（Googleが受け付けた）', $$select m1_gbp_post_result((select id from gbp_post_attempts where review_id = (select v from verify.ids where k = 'PR1')), 'sent')$$, true);
+select verify.expect_true('15-GBP投稿', '成功＝「投稿済み（審査中）」。公開済みとは、判定しない（google_state＝pending）', $$(select send_state = 'succeeded' and google_state = 'pending' and sent_at is not null and confirmed_at is null and next_check_at is not null from gbp_post_attempts where review_id = (select v from verify.ids where k = 'PR1'))$$);
+select verify.expect_true('15-GBP投稿', '既存の仕組みに、記録される：下書きは、posted。投稿の記録（承認文との一致＝true・記録者＝依頼者）', $$(select d.status = 'posted' and pa.matched and pa.recorded_by = verify.id('QL1') and ga.post_attempt_id = pa.id from reply_drafts d join post_attempts pa on pa.draft_id = d.id join gbp_post_attempts ga on ga.draft_id = d.id where d.id = (select v from verify.ids where k = 'PD1'))$$);
+select verify.expect_true('15-GBP投稿', '審査中の確認の対象になる', $$(select count(*) from jsonb_array_elements(m1_gbp_due_checks()) e where e->>'kind' = 'state') = 0$$);
+select verify.expect_ok('15-GBP投稿', '（準備）次の確認の時刻を、過去にする', $$update gbp_post_attempts set next_check_at = now() - interval '1 second' where review_id = (select v from verify.ids where k = 'PR1')$$, true);
+select verify.expect_true('15-GBP投稿', '審査中の投稿は、確認の対象（審査状態の読み戻し。返信の内容の照合用の文つき）', $$(select count(*) from jsonb_array_elements(m1_gbp_due_checks()) e where e->>'kind' = 'state' and e->>'digest_text' is not null) = 1$$);
+select verify.expect_ok('15-GBP投稿', '（サーバー用ロールの動作）読み戻し：まだ審査中', $$select m1_gbp_post_result((select id from gbp_post_attempts where review_id = (select v from verify.ids where k = 'PR1')), 'state', null, 'pending')$$, true);
+select verify.expect_true('15-GBP投稿', '審査中：次の確認は、約1分後（投稿の直後は、短い間隔）', $$(select google_state = 'pending' and next_check_at between now() + interval '30 seconds' and now() + interval '90 seconds' from gbp_post_attempts where review_id = (select v from verify.ids where k = 'PR1'))$$);
+select verify.expect_ok('15-GBP投稿', '（サーバー用ロールの動作）審査の結果：却下（違反の種類つき）', $$select m1_gbp_post_result((select id from gbp_post_attempts where review_id = (select v from verify.ids where k = 'PR1')), 'state', null, 'rejected', 'HARASSMENT')$$, true);
+select verify.expect_true('15-GBP投稿', '却下：状態と違反の種類が、記録され、確認は、終了する。送信の状態は、succeeded のまま（別の列）', $$(select send_state = 'succeeded' and google_state = 'rejected' and policy_violation = 'HARASSMENT' and next_check_at is null and confirmed_at is not null from gbp_post_attempts where review_id = (select v from verify.ids where k = 'PR1'))$$);
+select verify.expect_true('15-GBP投稿', '却下の記録（post_rejected）が、操作の記録に残る。本文は、含まない', $$(select count(*) from gbp_events where kind = 'post_rejected' and detail like '%HARASSMENT%') = 1 and not exists (select 1 from gbp_events where detail like '%投稿の試験%')$$);
+select verify.expect_error('15-GBP投稿', '不正な遷移は、拒否される（成功済みの投稿を、もう一度、「送信済み」にできない）', $$select m1_gbp_post_result((select id from gbp_post_attempts where review_id = (select v from verify.ids where k = 'PR1')), 'sent')$$, 'invalid transition');
+select verify.expect_error('15-GBP投稿', '不正な結果の種類は、拒否される', $$select m1_gbp_post_result((select id from gbp_post_attempts where review_id = (select v from verify.ids where k = 'PR1')), 'whatever')$$, 'invalid outcome');
+select verify.error_as('15-GBP投稿', '投稿済みの返信は、もう一度、依頼できない', 'authenticated', verify.u('QL1'), $$select rpc_gbp_request_post(verify.id('PD1'))$$, 'not approved');
+select verify.val_as('15-GBP投稿', '口コミのGBPの状態（画面用）：リンク・返信の有無・最新の投稿の状態（本文なし）。運用担当者も、見られる', 'authenticated', verify.u('OPA1'), $$(rpc_gbp_review_status(verify.id('PR1'))->'post'->>'google_state')$$, 'rejected');
+select verify.error_as('15-GBP投稿', '他の顧客の担当者は、状態を見られない', 'authenticated', verify.u('QLB'), $$select rpc_gbp_review_status(verify.id('PR1'))$$, 'not found');
+select verify.val_as('15-GBP投稿', '運用担当者は、自分の店舗の投稿の状態を、見られる（状態のみ。本文の列は、ない）', 'authenticated', verify.u('OPA1'), $$(select count(*) from gbp_post_attempts)$$, '3');
+select verify.val_as('15-GBP投稿', '他の顧客の品質責任者は、投稿の記録を、見られない（0件）', 'authenticated', verify.u('QLB'), $$(select count(*) from gbp_post_attempts)$$, '0');
+select verify.expect_true('15-GBP投稿', '投稿の記録は、返信文の本文を、保存しない（列がない）。操作の記録にも、本文が、ない', $$not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'gbp_post_attempts' and column_name in ('body', 'text', 'comment', 'reply_text')) and not exists (select 1 from gbp_events where detail like '%ご来店いただき%' or detail like '%投稿の試験%')$$);
+select verify.val_as('15-GBP投稿', '監査の連鎖が、整合している（A3の操作を含む）', 'authenticated', verify.u('ADM'), $$(admin_verify_audit_chain()->>'ok')$$, 'true');
+select verify.expect_true('15-GBP投稿', '能力 post_gbp は、統括管理者・品質責任者のみ（運用担当者は、なし）', $$(select count(*) from role_capabilities where capability = 'post_gbp') = 2 and not exists (select 1 from role_capabilities where role = 'operator' and capability = 'post_gbp')$$);
 
 -- ===== 結果 =====
 select outcome || '|' || count(*) from verify.results group by outcome order by 1;

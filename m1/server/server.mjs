@@ -10,6 +10,12 @@ import { diffSentences, diffRatio } from './stub_ai.mjs';   // 差分の算出�
 import { analyzeReviewV2, ANALYZER_VERSION } from './analysis_v2.mjs';
 import { generateV2, GENERATOR_VERSION } from './generator_v2.mjs';
 import { checkSet, CHECKER_VERSION } from './quality_check.mjs';
+import { isRatingOnly, ratingOnlyAnalysis, generateRatingOnly } from './rating_only.mjs';
+import { loadAiConfig, describeConfig } from './ai/config.mjs';
+import { createProvider } from './ai/providers.mjs';
+import { runReplyPipeline } from './ai/pipeline.mjs';
+import { createUsageRecorder, summarize } from './ai/usage.mjs';
+import { registerGbpRoutes } from './gbp/routes.mjs';
 
 import { PG_PORT, APPPASS_FILE, CODE_KEY_FILE, readSecret } from '../config.mjs';
 const __dir = path.dirname(fileURLToPath(import.meta.url));
@@ -22,6 +28,16 @@ const DB = {
 };
 if (!['localhost', '127.0.0.1'].includes(DB.host)) throw new Error('M1は、ローカルDB以外には接続しません');
 const pool = new pg.Pool({ ...DB, max: 8 });
+// Google由来の口コミ本文（期限つき・最大30日）の定期の削除。期限を過ぎた本文は、読み出し側でも返さない（削除は、その後の物理削除）。起動時と、1時間ごと
+async function purgeExpiredContent() {
+  try { const r = await pool.query('select m1_gbp_purge_expired() as n'); if (r.rows[0].n > 0) console.log(`期限切れの口コミ本文を削除しました：${r.rows[0].n}件`); }
+  catch (e) { if (e.code !== '42883') console.error('期限切れの口コミ本文の削除に失敗しました：', e.code || e.message); }   // 42883＝関数なし（古いDB）
+}
+purgeExpiredContent(); setInterval(purgeExpiredContent, 3600 * 1000).unref();
+// AI（既定：local-stub＝外部に接続しない現行の雛形）。AI_PROVIDER=gemini のときだけ、Gemini API を使う（APIキーは、サーバーの環境変数のみ）
+const AI_CFG = loadAiConfig();
+const AI = createProvider(AI_CFG);
+const AI_USAGE = createUsageRecorder({ pricing: AI_CFG.pricing });   // 利用量・料金の記録（現時点は、メモリ。DBへの保存は、構造の変更の承認後）
 
 // ---------- 通常利用（店舗専用URL＋担当者コード）----------
 // 担当者コードのHMAC鍵：リポジトリの外に保存（なければ作る）。DBには、コードの平文・URLの文字列を保存しない
@@ -118,14 +134,14 @@ route('GET', '/api/me', async ({ c }) => (await one(c, 'select rpc_my_context() 
 
 route('GET', '/api/home', async ({ c, me }) => {
   const role = me.role, out = {};
-  const base = `select r.id, st.name as store_name, r.star, r.created_at, left(b.body, 60) as excerpt, j.judgment, j.reason_code from reviews r join stores st on st.id = r.store_id join review_judgments j on j.review_id = r.id
+  const base = `select r.id, st.name as store_name, r.star, r.created_at, left(rpc_text(b.id), 60) as excerpt, j.judgment, j.reason_code from reviews r join stores st on st.id = r.store_id join review_judgments j on j.review_id = r.id
     join lateral (select * from review_revisions where review_id = r.id order by version_no desc limit 1) rv on true join content_blobs b on b.id = rv.body_blob`;
   out.holds = await q(c, `${base} where j.judgment = 'quality_review' order by (j.reason_code like 'sensitive:%') desc, (j.reason_code = 'fact_check_needed') desc, j.updated_at limit 50`);
   out.unclassified = await q(c, `${base} where j.judgment in ('unclassified', 'insufficient_base_info') order by j.judgment, r.created_at limit 50`);
-  out.needs_fix = await q(c, `select d.id as draft_id, r.id, st.name as store_name, left(b.body, 60) as excerpt, (select findings from inspections i where i.version_id = d.current_version_id order by created_at desc limit 1) as findings
+  out.needs_fix = await q(c, `select d.id as draft_id, r.id, st.name as store_name, left(rpc_text(b.id), 60) as excerpt, (select findings from inspections i where i.version_id = d.current_version_id order by created_at desc limit 1) as findings
     from reply_drafts d join reviews r on r.id = d.review_id join stores st on st.id = r.store_id join review_revisions rv on rv.review_id = r.id and rv.version_no = (select max(version_no) from review_revisions where review_id = r.id) join content_blobs b on b.id = rv.body_blob where d.status = 'needs_fix' order by d.updated_at limit 50`);
-  out.awaiting = await q(c, `select d.id as draft_id, r.id, st.name as store_name, left(b.body, 60) as excerpt, d.created_by = $1 as mine from reply_drafts d join reviews r on r.id = d.review_id join stores st on st.id = r.store_id join review_revisions rv on rv.review_id = r.id and rv.version_no = (select max(version_no) from review_revisions where review_id = r.id) join content_blobs b on b.id = rv.body_blob where d.status = 'awaiting_approval' order by d.updated_at limit 50`, [me.id]);
-  out.mine = await q(c, `select d.id as draft_id, r.id, st.name as store_name, d.status, left(b.body, 60) as excerpt from reply_drafts d join reviews r on r.id = d.review_id join stores st on st.id = r.store_id join review_revisions rv on rv.review_id = r.id and rv.version_no = (select max(version_no) from review_revisions where review_id = r.id) join content_blobs b on b.id = rv.body_blob where d.status in ('drafting', 'approved') order by d.updated_at limit 50`);
+  out.awaiting = await q(c, `select d.id as draft_id, r.id, st.name as store_name, left(rpc_text(b.id), 60) as excerpt, d.created_by = $1 as mine from reply_drafts d join reviews r on r.id = d.review_id join stores st on st.id = r.store_id join review_revisions rv on rv.review_id = r.id and rv.version_no = (select max(version_no) from review_revisions where review_id = r.id) join content_blobs b on b.id = rv.body_blob where d.status = 'awaiting_approval' order by d.updated_at limit 50`, [me.id]);
+  out.mine = await q(c, `select d.id as draft_id, r.id, st.name as store_name, d.status, left(rpc_text(b.id), 60) as excerpt from reply_drafts d join reviews r on r.id = d.review_id join stores st on st.id = r.store_id join review_revisions rv on rv.review_id = r.id and rv.version_no = (select max(version_no) from review_revisions where review_id = r.id) join content_blobs b on b.id = rv.body_blob where d.status in ('drafting', 'approved') order by d.updated_at limit 50`);
   out.learning = await q(c, `select li.id, st.name as store_name, li.kind, li.content, li.status, li.origin from learning_items li join stores st on st.id = li.store_id where li.status in ('candidate', 'reviewed') order by li.created_at limit 50`);
   out.cases = await q(c, `select sc.id, st.name as store_name, sc.status from store_cases sc join stores st on st.id = sc.store_id where sc.status = 'candidate' limit 20`);
   return out;
@@ -133,15 +149,24 @@ route('GET', '/api/home', async ({ c, me }) => {
 
 route('GET', '/api/reviews', async ({ c, url }) => {
   const store = url.searchParams.get('store');
-  return q(c, `select r.id, r.store_id, st.name as store_name, r.star, r.posted_on, r.created_at, j.judgment, j.reason_code, left(b.body, 70) as excerpt,
-      (select status from reply_drafts d where d.review_id = r.id order by d.created_at desc limit 1) as draft_status
+  return q(c, `select r.id, r.store_id, st.name as store_name, r.star, r.posted_on, r.created_at, j.judgment, j.reason_code, left(rpc_text(b.id), 70) as excerpt,
+      (select status from reply_drafts d where d.review_id = r.id order by d.created_at desc limit 1) as draft_status,
+      (gl.id is not null) as gbp_linked, coalesce(gl.reply_present, false) as gbp_reply_present, gl.reply_state as gbp_reply_state,
+      (select pa.send_state from gbp_post_attempts pa where pa.review_id = r.id order by pa.requested_at desc limit 1) as gbp_post_state,
+      (select pa.google_state from gbp_post_attempts pa where pa.review_id = r.id order by pa.requested_at desc limit 1) as gbp_google_state
     from reviews r join stores st on st.id = r.store_id join review_judgments j on j.review_id = r.id
     join lateral (select * from review_revisions where review_id = r.id order by version_no desc limit 1) rv on true join content_blobs b on b.id = rv.body_blob
-    where ($1::uuid is null or r.store_id = $1) order by r.created_at desc limit 100`, [store && /^[0-9a-f-]{36}$/.test(store) ? store : null]);
+    left join gbp_review_links gl on gl.review_id = r.id and gl.deleted_at is null
+    where ($1::uuid is null or r.store_id = $1)
+      and ($2::text is null
+        or ($2 = 'replied' and (coalesce(gl.reply_present, false) or exists (select 1 from reply_drafts d where d.review_id = r.id and d.status = 'posted')))
+        or ($2 = 'unreplied' and not (coalesce(gl.reply_present, false) or exists (select 1 from reply_drafts d where d.review_id = r.id and d.status = 'posted')))
+        or ($2 = 'new' and not coalesce(gl.reply_present, false) and not exists (select 1 from reply_drafts d where d.review_id = r.id)))
+    order by r.created_at desc limit 100`, [store && /^[0-9a-f-]{36}$/.test(store) ? store : null, ['new', 'unreplied', 'replied'].includes(url.searchParams.get('filter')) ? url.searchParams.get('filter') : null]);
 });
 
 async function analyzeAndRecord(c, reviewId) {
-  const rv = await one(c, `select r.star, b.body from reviews r join lateral (select * from review_revisions where review_id = r.id order by version_no desc limit 1) rv on true join content_blobs b on b.id = rv.body_blob where r.id = $1`, [reviewId]);
+  const rv = await one(c, `select r.star, rpc_text(b.id) as body from reviews r join lateral (select * from review_revisions where review_id = r.id order by version_no desc limit 1) rv on true join content_blobs b on b.id = rv.body_blob where r.id = $1`, [reviewId]);
   const a = analyzeReviewV2({ body: rv.body, star: rv.star });
   return (await one(c, 'select rpc_record_analysis($1, $2, $3, $4, $5, $6, $7) as v', [reviewId, a.analyzer, a.sentiment, a.topics, a.summary, a.intent, a.policy])).v;
 }
@@ -164,9 +189,9 @@ route('GET', '/api/reviews/:id', async ({ c, params, me }) => {
   const id = params.id;
   const rv = await one(c, `select r.id, r.store_id, st.name as store_name, r.star, r.posted_on, r.created_at, j.judgment, j.reason_code, j.source, j.updated_at from reviews r join stores st on st.id = r.store_id join review_judgments j on j.review_id = r.id where r.id = $1`, [id]);
   if (!rv) throw httpErr(404, '口コミが見つかりません');
-  const revisions = await q(c, `select rr.id, rr.version_no, b.body, rr.created_at from review_revisions rr join content_blobs b on b.id = rr.body_blob where rr.review_id = $1 order by rr.version_no`, [id]);
+  const revisions = await q(c, `select rr.id, rr.version_no, rpc_text(b.id) as body, rr.created_at from review_revisions rr join content_blobs b on b.id = rr.body_blob where rr.review_id = $1 order by rr.version_no`, [id]);
   const latest = revisions[revisions.length - 1];
-  const analysis = await one(c, `select a.sentiment, a.topics, a.severe_codes, a.fact_check_needed, a.analyzer_version, a.intent, a.policy, b.body as summary, a.created_at from review_analyses a join content_blobs b on b.id = a.summary_blob where a.revision_id = $1 order by a.created_at desc limit 1`, [latest.id]);
+  const analysis = await one(c, `select a.sentiment, a.topics, a.severe_codes, a.fact_check_needed, a.analyzer_version, a.intent, a.policy, rpc_text(b.id) as summary, a.created_at from review_analyses a join content_blobs b on b.id = a.summary_blob where a.revision_id = $1 order by a.created_at desc limit 1`, [latest.id]);
   const events = await q(c, `select from_judgment, to_judgment, reason_code, source, note, at from review_judgment_events where review_id = $1 order by id`, [id]);
   const profile = await one(c, `select tone, signoff, ng_words from store_profiles where store_id = $1`, [rv.store_id]);
   const draft = await one(c, `select id, status, current_version_id, set_id, revision_id, created_by, created_at from reply_drafts where review_id = $1 order by created_at desc limit 1`, [id]);
@@ -192,27 +217,65 @@ route('GET', '/api/reviews/:id', async ({ c, params, me }) => {
     s.references = await q(c, `select g.id, li.kind, li.content, (g.store_case_id is not null) as is_case, (g.profile_store_id is not null) as is_profile, (g.store_fact_id is not null) as is_fact
       from generation_references g left join learning_items li on li.id = g.learning_item_id where g.set_id = $1 and (g.learning_item_id is not null or g.store_case_id is not null)`, [s.id]);
   }
-  return { review: rv, revisions, analysis, events, profile, hold: holdInfo(rv.judgment, rv.reason_code, analysis?.severe_codes), draft: draftOut, sets, role: me.role };
+  const gbp = (await one(c, 'select rpc_gbp_review_status($1) as v', [id])).v;
+  if (gbp && gbp.linked) gbp.location_title = (await one(c, 'select gl.title from gbp_review_links l join gbp_locations gl on gl.id = l.location_id where l.review_id = $1', [id]))?.title || null;   // 投稿先の表示用（権限のない人には、RLSで、null）   // Google連携の状態（リンク・返信の有無・投稿の状態。本文なし）
+  return { review: rv, gbp, revisions, analysis, events, profile, hold: holdInfo(rv.judgment, rv.reason_code, analysis?.severe_codes), draft: draftOut, sets, role: me.role };
 });
 
 // ---------- 生成（スタブ。学習あり＝表示用／学習なし＝対照（影の生成。担当者には表示しない）） ----------
+// AIの利用量をDBに保存する（rpc_record_ai_usage）。リクエストのトランザクションとは別（失敗・ロールバックでも、記録を残す）。保存の失敗は、生成を止めない（ログのみ。キー・本文は、出さない）
+async function persistAiUsage(c, storeId, events) {
+  if (!events?.length) return;
+  try {
+    const sub = (await c.query("select current_setting('request.jwt.claim.sub', true) as s")).rows[0].s;
+    const payload = events.map(e => ({ task: e.task, provider: e.provider, model: e.model, ok: e.ok, calls: e.calls, retries: e.retries, errors: e.errors, error_kind: e.error_kind, input_tokens: e.input_tokens, output_tokens: e.output_tokens, thought_tokens: e.thought_tokens, est_cost_usd: e.est_cost_usd, price_known: e.price_known, price_verified: e.price_verified }));
+    await tx(sub, (c2) => c2.query('select rpc_record_ai_usage($1, $2::jsonb)', [storeId, JSON.stringify(payload)]));
+  } catch (e) { console.error('AI利用量のDB保存に失敗しました：', e.code || e.message); }
+}
 const generateHandler = async ({ c, params, body }) => {
   const ctx = (await one(c, 'select rpc_generation_context($1) as v', [params.id])).v;   // 保留中・未分類は、ここで拒否される（DBが強制）
   const n = (await one(c, `select count(*)::int as n from reply_candidate_sets where review_id = $1 and mode = 'with_learning' and revision_id = $2`, [params.id, ctx.review.revision_id])).n;
-  const analysis = analyzeReviewV2({ body: ctx.review.body, star: ctx.review.star });                // ① 口コミ理解（返信方針の決定を含む）
+  const ratingOnly = isRatingOnly(ctx.review.body);   // 評価のみ（コメントなし）：書かれていないことを補わない。決まった文面（AIは、使わない）
+  const analysis = ratingOnly ? ratingOnlyAnalysis(ctx.review.star) : analyzeReviewV2({ body: ctx.review.body, star: ctx.review.star });                // ① 口コミ理解（返信方針の決定を含む）
   const kwRow = await one(c, 'select keywords from store_profiles where store_id = $1', [ctx.store.id]);   // 店舗のキーワード（分類ごと）。返信に、自然に織り込む
   const gctx = { review: ctx.review, store: ctx.store, analysis, profile: ctx.profile ? { ...ctx.profile, keywords: kwRow?.keywords || {} } : ctx.profile,facts: ctx.facts, learning_items: ctx.learning_items, cases: ctx.cases };
-  const withL = generateV2(gctx, { useLearning: true, attempt: n });                                   // ⑤ 3案（学習あり：activeの項目だけ、方針に適合する範囲で適用）
-  const qin = { review: ctx.review, analysis, profile: gctx.profile || {},facts: ctx.facts, learning_items: ctx.learning_items };   // ⑥ 独立した品質検査（生成器の内部を参照しない）
-  const chkL = checkSet(withL.candidates, qin);
-  const setId = (await one(c, 'select rpc_record_generation($1, $2, $3, $4, $5, $6) as v', [params.id, 'with_learning', GENERATOR_VERSION, JSON.stringify(withL.candidates), JSON.stringify(withL.refs), body.reason || null])).v;
+  let withL, chkL, genVersion = GENERATOR_VERSION, usedAnalysis = analysis;
+  if (ratingOnly) {
+    withL = generateRatingOnly({ review: ctx.review, store: ctx.store, profile: gctx.profile }, { attempt: n }); genVersion = withL.generator;
+    chkL = checkSet(withL.candidates, { review: { ...ctx.review, rating_only: true }, analysis, profile: gctx.profile || {}, facts: ctx.facts, learning_items: [] });
+  } else if (AI.name === 'local-stub') {
+    withL = generateV2(gctx, { useLearning: true, attempt: n });                                   // ⑤ 3案（学習あり：activeの項目だけ、方針に適合する範囲で適用）
+    const qin = { review: ctx.review, analysis, profile: gctx.profile || {},facts: ctx.facts, learning_items: ctx.learning_items };   // ⑥ 独立した品質検査（生成器の内部を参照しない）
+    chkL = checkSet(withL.candidates, qin);
+  } else {
+    // AI（Gemini）：分析→（重大・事実確認なら保留）→方針→生成→独立した品質検査。AIは、保留を足せるが、外せない（DBの規則の保留は、別に、常に働く）
+    const r = await runReplyPipeline({ provider: AI, ctx: { review: ctx.review, store: ctx.store, profile: gctx.profile, keywords: gctx.profile?.keywords || {}, facts: ctx.facts, learning_items: ctx.learning_items, cases: ctx.cases }, recorder: AI_USAGE, rulesAnalysis: analysis, scope: { store_id: ctx.store.id } });
+    await persistAiUsage(c, ctx.store.id, r.usage_events);   // 失敗した呼び出し（再試行を含む）も、費用がかかるため、リクエストが失敗しても残るよう、別のトランザクションで保存する
+    if (r.status === 'ai_error') throw httpErr(502, 'AIの処理に失敗しました（' + r.stage + '：' + r.error.kind + '）。もう一度、試すか、返信文を直接入力してください');
+    if (r.status === 'held') { await one(c, 'select rpc_hold_review($1, $2, $3)', [params.id, r.hold.reason_code, ('AIの判定：' + (r.hold.reasons || []).join('、')).slice(0, 280)]); return { held: true, hold: r.hold }; }
+    if (r.status === 'needs_human') throw httpErr(422, 'AIが作った返信案が、品質検査に通りませんでした。もう一度、試すか、返信文を直接入力してください');
+    const body = r.candidates.map(x => x.body).join('');
+    const refs = { learning_items: (ctx.learning_items || []).filter(i => i.kind === 'use_phrase' && body.includes(i.content)).map(i => i.id), cases: [], facts: [], profile: !!ctx.profile };   // 参照は、返信文に、実際に出た「使う語句」だけを記録する
+    withL = { candidates: r.candidates.map(x => ({ style: x.style, approach: x.style, body: x.body })), refs }; chkL = r.check; genVersion = 'gemini:' + AI.models.generate; usedAnalysis = r.analysis;
+  }
+  const setId = (await one(c, 'select rpc_record_generation($1, $2, $3, $4, $5, $6) as v', [params.id, 'with_learning', genVersion, JSON.stringify(withL.candidates), JSON.stringify(withL.refs), body.reason || null])).v;
   const pack = (chk) => JSON.stringify(chk.results.map((r, i) => ({ idx: i + 1, checker_version: CHECKER_VERSION, gate_pass: r.gatePass, total: r.total, recommended: r.recommended, max_similarity: chk.diversity.max_similarity,
     scores: { factuality: r.factuality.pass, safety: r.safety.pass, individuality: r.individuality.applicable ? r.individuality.score : null, appropriateness: r.appropriateness.score, naturalness: r.naturalness.score, store_voice: r.storeVoice.score, brevity: r.brevity.score, diversity_pass: chk.diversity.pass },
     issues: [...r.factuality.issues, ...r.safety.issues, ...r.appropriateness.issues, ...r.naturalness.issues, ...r.storeVoice.issues].map(x => String(x).slice(0, 40)) })));   // ⑦ 推奨案の提示
   await one(c, 'select rpc_record_candidate_checks($1, $2)', [setId, pack(chkL)]);
-  return { set_id: setId, applied_learning_items: withL.refs.learning_items.length, applied_cases: withL.refs.cases.length, policy: analysis.policy, recommended: chkL.recommended_index + 1, diversity: chkL.diversity };
+  return { set_id: setId, applied_learning_items: withL.refs.learning_items.length, applied_cases: withL.refs.cases.length, policy: usedAnalysis.policy, ai: AI.name === 'local-stub' ? null : { provider: AI.name, model: AI.models.generate, models: AI.models }, recommended: chkL.recommended_index + 1, diversity: chkL.diversity };
 };
 route('POST', '/api/reviews/:id/generate', generateHandler);
+route('GET', '/api/admin/gbp-content', async ({ c }) => (await one(c, 'select rpc_gbp_content_summary() as v')).v);   // 期限つきの口コミ本文の状況（件数・期限切れで未削除・次の期限）。統括管理者・品質責任者
+registerGbpRoutes({ route, tx, one, q, pool, httpErr, port: PORT, hooks: { analyze: (c, id) => analyzeAndRecord(c, id), generate: (c, id) => generateHandler({ c, params: { id }, body: {} }) } });   // GBP連携（A1）：同意・OAuth・拠点・解除（統括管理者）。Googleの設定がなければ、「申請・設定待ち」
+route('GET', '/api/admin/ai-usage', async ({ c, me }) => {   // AIの利用量・推定料金（店舗別・月別）。DBの記録（ai_usage_events。RLSで、顧客・店舗の範囲）。実際の請求額は、Googleの請求画面で確認する
+  if (!['admin', 'quality_lead'].includes(me.role)) throw httpErr(403, 'この操作は、統括管理者・品質責任者のみです');
+  const rows = await q(c, `select store_id::text || '|' || to_char(at at time zone 'Asia/Tokyo', 'YYYY-MM') as key, model, count(*)::int as tasks, sum(calls)::int as calls, sum(retries)::int as retries, sum(errors)::int as errors,
+      sum(input_tokens)::bigint as input_tokens, sum(output_tokens)::bigint as output_tokens, sum(thought_tokens)::bigint as thought_tokens,
+      coalesce(sum(est_cost_usd), 0)::float8 as est_cost_usd, count(*) filter (where est_cost_usd is null)::int as unpriced, bool_or(not price_verified) as has_unverified_price
+    from ai_usage_events group by 1, model order by 1 desc, model limit 480`);
+  return { config: describeConfig(AI_CFG), rows: rows.map(r => ({ ...r, input_tokens: Number(r.input_tokens), output_tokens: Number(r.output_tokens), thought_tokens: Number(r.thought_tokens) })), note: '推定料金は、config/ai_models.json の単価からの推定です（確認できていない単価を含む場合があります）。月は、日本時間です。実際の請求額は、Googleの請求画面で確認してください。' };
+});
 route('POST', '/api/drafts/select', async ({ c, body }) => (await one(c, 'select rpc_select_candidate($1, $2) as v', [body.set_id, body.idx])).v);
 route('POST', '/api/drafts/:id/edit', async ({ c, params, body }) => ({ version_id: (await one(c, 'select rpc_save_edit($1, $2) as v', [params.id, body.body])).v }));
 route('POST', '/api/drafts/:id/submit', async ({ c, params, body }) => {
@@ -378,6 +441,7 @@ const server = http.createServer(async (req, res) => {
       await one(pool, "select m1_record_access($1, null, 'url_ok')", [r.url_id]);
       return send(res, 302, '', { Location: '/s/', 'Set-Cookie': `m1p=${pid}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${PEND_MS / 1000}` });
     }
+    if (url.pathname === '/oauth/google/callback' && req.method === 'GET') return send(res, 200, fs.readFileSync(path.join(WEB, 'oauth_callback.html')), { 'Content-Type': MIME['.html'] });   // Googleからの戻り先（認可コードは、ページが、アドレスから外して送る）
     if (url.pathname === '/s/' || url.pathname === '/s' || url.pathname === '/admin') return send(res, 200, fs.readFileSync(path.join(WEB, 'index.html')), { 'Content-Type': MIME['.html'] });
     if (!url.pathname.startsWith('/api/')) {   // 静的ファイル（web/ のみ）
       const rel = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);

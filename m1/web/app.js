@@ -32,6 +32,7 @@ const POLICY = { praise_specific: '称賛（具体的な内容に応える）', 
 const INTENT = { praise: '称賛', complaint: '苦情', request: '要望・改善', question: '質問', mixed: '称賛と苦情の混在', insufficient: '情報不足' };
 const ICON = {
   home: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>', reply: '<path d="M4 5h16v11H9l-5 4z"/>', qc: '<circle cx="12" cy="12" r="8.5"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/>',
+  gbp: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.5 3.500 5.500 3.500 8.500S14.500 18 12 20.500C9.500 18 8.500 15 8.500 12S9.500 6 12 3.500z"/>',
   learning: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/>', admin: '<path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/>', settings: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
   stop: '<circle cx="12" cy="12" r="8.5"/><path d="M8.5 12h7"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', edit: '<path d="M4 20h4l11-11-4-4L4 16z"/>', done: '<circle cx="12" cy="12" r="8.5"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/>', pin: '<path d="M12 21s6-5.5 6-11a6 6 0 0 0-12 0c0 5.5 6 11 6 11z"/><circle cx="12" cy="10" r="2"/>',
   alert: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/>', question: '<circle cx="12" cy="12" r="8.5"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17v.5"/>',
@@ -66,7 +67,7 @@ function nav() {
     who.innerHTML = `<span class="who-name" title="担当者">${esc(me.name)}<span class="sub">（${esc(me.access?.store_name || '')}）</span></span><button class="sec" data-act="logout">担当者を切り替える</button>`; return; }
   const raw = (location.hash.split('?')[0].split('/')[1]) || 'home';
   const cur = { reply: 'home', reviews: 'home', new: 'home', review: 'home', store: 'settings' }[raw] ?? raw;   // 初期リリースの5画面（品質測定・盲検は、画面の導線から外した。URLでは開ける）
-  const items = [['home', 'ホーム'], ['qc', '品質確認'], ['learning', '店舗学習'], ['settings', '店舗情報'], ...(me.role === 'admin' ? [['admin', '顧客・店舗']] : [])];
+  const items = [['home', 'ホーム'], ['qc', '品質確認'], ['learning', '店舗学習'], ['settings', '店舗情報'], ...(can('view_gbp') ? [['gbp', 'Google連携']] : []), ...(me.role === 'admin' ? [['admin', '顧客・店舗']] : [])];
   n.innerHTML = items.map(([k, l]) => `<a href="#/${k}" class="${cur === k ? 'on' : ''}" ${cur === k ? 'aria-current="page"' : ''}>${ico(k)}<span>${l}</span></a>`).join('');
   who.innerHTML = `<span class="who-name" title="${esc(ROLE[me.role])}">${esc(me.name)}</span><button class="sec" data-act="logout">ログアウト</button>`;
 }
@@ -82,7 +83,7 @@ async function render() {
     if (!me) { main.innerHTML = MODE === 'code' ? await codeView() : loginView(await fetch('/api/dev-state').then(r => r.json()).catch(() => ({}))); nav(); return; }
     if (parts[0] === 'login') { location.hash = '#/home'; return; }
     nav();
-    const pages = MODE === 'code' ? { home: opHome, reply: opHome, reviews: opHome, new: opHome, review } : { home, reply, reviews: reply, new: reply, review, qc, learning, settings, store: settings, admin: adminPage };
+    const pages = MODE === 'code' ? { home: opHome, reply: opHome, reviews: opHome, new: opHome, review } : { home, reply, reviews: reply, new: reply, review, qc, learning, settings, store: settings, gbp: gbpPage, admin: adminPage };
     if (MODE === 'code' && !pages[parts[0]]) { location.hash = '#/home'; return; }
     if (!same) main.innerHTML = '<p class="sub">読み込み中…</p>';   // 同じ画面では、表示を消さない（ページが縮んで、上へ飛ぶため）
     main.innerHTML = iconize(await (pages[parts[0]] || home)(parts[1]));
@@ -201,9 +202,10 @@ async function qc() {
 
 async function reply() {
   const st = new URLSearchParams(location.hash.split('?')[1] || '').get('store') || '';
-  const list = await api('/api/reviews' + (st ? '?store=' + st : ''));
-  return `<h1>口コミ返信</h1>` + newReviewCard() + `<h2>口コミ一覧</h2><div class="row"><label class="grow" for="fs" style="margin:0">店舗</label><select id="fs" data-act="filter-store" class="grow">${storeOptions(st, true)}</select></div><div class="list">` +
-    list.map(r => `<a class="item" href="#/review/${r.id}"><span class="row"><b>${esc(r.store_name)}</b> ${'★'.repeat(r.star)} ${badge(JL, r.judgment)} ${r.draft_status ? badge(DL, r.draft_status) : ''}</span><div class="sub">${esc(r.excerpt)}</div></a>`).join('') + '</div>';
+  const fl = new URLSearchParams(location.hash.split('?')[1] || '').get('filter') || '';
+  const list = await api('/api/reviews?' + new URLSearchParams({ ...(st ? { store: st } : {}), ...(fl ? { filter: fl } : {}) }));
+  return `<h1>口コミ返信</h1>` + newReviewCard() + `<h2>口コミ一覧</h2><div class="tabs" role="group" aria-label="絞り込み">${[['', 'すべて'], ['new', '新着'], ['unreplied', '未返信'], ['replied', '返信済み']].map(([k, l]) => `<button class="${fl === k ? 'on' : ''}" data-act="filter-chip" data-f="${k}" aria-pressed="${fl === k}">${l}</button>`).join('')}</div><div class="row"><label class="grow" for="fs" style="margin:0">店舗</label><select id="fs" data-act="filter-store" class="grow">${storeOptions(st, true)}</select></div><div class="list">` +
+    list.map(r => `<a class="item" href="#/review/${r.id}"><span class="row"><b>${esc(r.store_name)}</b> ${'★'.repeat(r.star)} ${badge(JL, r.judgment)} ${r.draft_status ? badge(DL, r.draft_status) : ''} ${listGbp(r)}</span><div class="sub">${esc(r.excerpt)}</div></a>`).join('') + (list.length ? '' : '<p class="sub">該当する口コミは、ありません。</p>') + '</div>';
 }
 const storeOptions = (sel, all) => (all ? `<option value="">すべての店舗</option>` : '') + me.stores.map(s => `<option value="${s.id}" ${s.id === sel ? 'selected' : ''}>${esc(s.client_name)} / ${esc(s.name)}</option>`).join('');
 
@@ -231,7 +233,7 @@ async function review(id) {
     qbar = `<div class="note" role="status"><b>承認の連続処理</b>：この口コミのあと、残り${q.left}件です。承認・差し戻しをすると、次の口コミへ自動で進みます。<div class="row" style="margin-top:8px"><button class="sec" data-act="queue-skip" data-id="${id}">この口コミはスキップして、次へ</button><button class="sec" data-act="queue-end">連続処理を終える</button></div></div>`;
   }
   const editing = !dr || ['drafting', 'needs_fix'].includes(dr.status);   // 返信案の作成・編集・提出が必要な間は、同じ画面に出す。提出後は、承認・投稿の記録の画面
-  return head2 + qbar + holdBanner(d) + step1(d, latest) + ((editing && (isNormal || dr)) ? await step2(d) : '') + (dr ? await step3(d, editing) : '');
+  return head2 + qbar + holdBanner(d) + step1(d, latest) + ((editing && (isNormal || dr)) ? await step2(d) : '') + (dr ? await step3(d, editing) : '') + gbpCard(d, isNormal);
 }
 function holdBanner(d) {
   const h = d.hold; if (!h) return '';
@@ -246,7 +248,7 @@ function step1(d, latest) {
     <label for="cn">メモ（任意。個人情報を書かない）</label><input type="text" id="cn" maxlength="200"><div class="row" style="margin-top:8px"><button class="sec" data-act="confirm-normal" data-id="${id}" data-rev="${latest.id}" ${!a || a.severe_codes.length || a.fact_check_needed ? 'disabled' : ''}>通常に確定</button>${can('generate_reply') ? `<button data-act="confirm-generate" data-id="${id}" data-rev="${latest.id}" ${!a || a.severe_codes.length || a.fact_check_needed ? 'disabled' : ''}>通常に確定して、3案を生成</button>` : ''}<button class="sec" data-act="hold" data-id="${id}" data-code="staff_manual">品質責任者確認（保留）に引き上げ</button></div>
     ${!a ? '<p class="sub">⚠ 先に分析を実行してください。</p>' : a.severe_codes.length || a.fact_check_needed ? '<p class="sub">⚠ 規則の判定で重大案件／事実確認が必要と出ているため、「通常に確定」は無効です。</p>' : ''}</div>`;
   else if (j === 'unclassified') acts += `<div class="card"><p>品質責任者の分類確認を待っています。</p>${can('hold_review') ? `<button class="sec" data-act="hold" data-id="${id}" data-code="staff_manual">品質責任者確認（保留）に回す</button>` : ''}</div>`;
-  if (j === 'quality_review' && can('release_hold')) acts += `<div class="card"><h3>保留の解除（品質責任者のみ）</h3><label for="rr">解除の理由（必須。個人情報を書かない）</label><input type="text" id="rr" maxlength="250">${(a && a.fact_check_needed) || /営業時間|定休日|値段|料金|アレルギー|予約|メニュー/.test(latest.body) ? `<label for="rf">事実確認の結果（必須）</label><input type="text" id="rf" maxlength="250">` : '<input type="hidden" id="rf" value="">'}<p><button data-act="release" data-id="${id}" data-rev="${latest.id}">保留を解除（通常にする）</button></p></div>`;
+  if (j === 'quality_review' && can('release_hold')) acts += `<div class="card"><h3>保留の解除（品質責任者のみ）</h3><label for="rr">解除の理由（必須。個人情報を書かない）</label><p class="sub" style="margin:0 0 4px">Googleの口コミは、30日を超えて保存できません。この欄は、記録として残るため、口コミの文言を引用せず、要点だけを書いてください。</p><input type="text" id="rr" maxlength="250">${(a && a.fact_check_needed) || /営業時間|定休日|値段|料金|アレルギー|予約|メニュー/.test(latest.body) ? `<label for="rf">事実確認の結果（必須。口コミの文言を引用せず、要点だけ）</label><input type="text" id="rf" maxlength="250">` : '<input type="hidden" id="rf" value="">'}<p><button data-act="release" data-id="${id}" data-rev="${latest.id}">保留を解除（通常にする）</button></p></div>`;
   if (j === 'quality_review' && !can('release_hold')) acts += `<div class="card"><p>⛔ この口コミは品質責任者の確認待ちです。あなたの役割（${ROLE[me.role]}）では解除できません。</p></div>`;
   if (j === 'insufficient_base_info') acts += `<div class="card"><p>店舗の返信方針を登録すると、未分類に戻ります。</p>${MODE === 'admin' ? '<a class="btn" href="#/settings">店舗情報を開く</a>' : '<p class="sub">管理者に、店舗情報の登録を依頼してください。</p>'}</div>`;
   if (j === 'normal_reply' && can('hold_review')) acts += `<div class="card"><h3>気になる点がある場合</h3><label for="hn">理由（任意）</label><input type="text" id="hn" maxlength="200"><p><button class="sec" data-act="hold" data-id="${id}" data-code="staff_manual">品質責任者確認（保留）に引き上げ</button></p></div>`;
@@ -424,7 +426,8 @@ async function adminPage() {
   if (me.role !== 'admin') return '<h1>顧客・店舗</h1><p class="sub">顧客・店舗の登録は、統括管理者のみです。</p>';
   const ov = await api('/api/admin/overview'), ac = await api('/api/admin/access'), ev = await api('/api/admin/access/events');
   const issued = ui.issued; ui.issued = null;   // 発行した URL・コードは、1回だけ表示する
-  return `<h1>顧客・店舗の登録</h1>${adminCard(ov)}${accessCard(ac, ev, issued)}`;
+  const ai = await api('/api/admin/ai-usage').catch(() => null);
+  return `<h1>顧客・店舗の登録</h1>${adminCard(ov)}${accessCard(ac, ev, issued)}${aiCard(ai, ov)}`;
 }
 // 店舗情報の入力（返信の方針・店舗紹介文・キーワードなど）
 async function settings() {
@@ -469,12 +472,120 @@ function accessCard(ac, ev, issued) {
       <button class="sec" data-act="code-issue" data-id="${o.staff_id}" data-name="${esc(o.display_name)}">${o.code_status === 'none' ? '発行' : '再発行'}</button>${o.code_status === 'active' ? `<button class="dng" data-act="code-revoke" data-id="${o.staff_id}">失効</button>` : ''}</div>`).join('') || '<p class="sub">運用担当者がいません</p>'}
     <details><summary>最近のアクセスの記録</summary>${ev.slice(0, 30).map(e => `<div class="sub">${fmt(e.at)} ${esc(EVL[e.event] || e.event)} ${e.staff ? '：' + esc(e.staff) : ''} ${e.store_name ? '（' + esc(e.store_name) + '）' : ''}</div>`).join('') || '<p class="sub">まだありません</p>'}</details></div>`;
 }
+// AIの利用量・推定料金（店舗別・月別）。サーバー起動後の分（メモリ）。請求額は、Googleの請求画面で確認する
+function aiCard(ai, ov) {
+  if (!ai) return '';
+  const nm = (k) => { const [sid, mon] = String(k).split('|'); const s = (ov?.clients || []).flatMap(c => c.stores).find(x => x.id === sid); return `${esc(s?.name || '（店舗なし）')}・${esc(mon || '')}`; };
+  return `<div class="card"><h2 style="margin-top:0">AIの利用量・料金</h2><p class="sub">使用中：<b>${esc(ai.config.provider === 'gemini' ? 'Gemini（分析：' + esc(ai.config.models?.analyze || ai.config.model) + '／方針：' + esc(ai.config.models?.plan || ai.config.model) + '／返信生成：' + esc(ai.config.models?.generate || ai.config.model) + '）' : 'ローカルの雛形（外部AIは、使っていません）')}</b>　APIキー：${ai.config.api_key_set ? '設定済み' : '未設定'}</p>
+    ${ai.rows.length ? `<table><thead><tr><th>店舗・月</th><th>モデル</th><th>呼び出し</th><th>再試行</th><th>エラー</th><th>入力トークン</th><th>出力＋思考トークン</th><th>推定料金（USD）</th></tr></thead><tbody>${ai.rows.map(r => `<tr><td>${nm(r.key)}</td><td>${esc(r.model || '-')}</td><td>${r.calls}</td><td>${r.retries}</td><td>${r.errors}</td><td>${r.input_tokens}</td><td>${r.output_tokens + r.thought_tokens}</td><td>${r.est_cost_usd}</td></tr>`).join('')}</tbody></table>` : '<p class="sub">まだ、記録がありません。</p>'}
+    <p class="sub">${esc(ai.note)}</p></div>`;
+}
 function adminCard(ov) {
   if (!ov) return '';
   return `<div class="card"><h2 style="margin-top:0">顧客・店舗の登録（統括管理者のみ）</h2>
     ${ov.clients.map(c => `<div>・<b>${esc(c.name)}</b>：${c.stores.map(x => esc(x.name)).join('、') || '店舗なし'}</div>`).join('') || '<p class="sub">顧客がありません</p>'}
     <details ${ov.clients.length ? '' : 'open'}><summary>顧客を追加</summary><label for="ac">顧客名</label><input type="text" id="ac" maxlength="100"><p><button class="sec" data-act="add-client">顧客を追加</button></p></details>
     <details ${ov.clients.length ? 'open' : ''}><summary>店舗を追加</summary><label for="asc">顧客</label><select id="asc">${ov.clients.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select><label for="asn">店舗名</label><input type="text" id="asn" maxlength="100"><p><button data-act="add-store">店舗を追加</button> <span class="sub">追加後、下の店舗情報（語調・方針など）を登録してください。登録するまでは、口コミは基礎情報不足で保留になります。</span></p></details></div>`;
+}
+
+// ---------- Google連携（A4）：状態の表示・投稿の入口。可否の判断は、サーバー・DBが行う（画面は、補助）。本文・トークンは、この画面に出さない ----------
+const GPOST = { queued: ['b-warn', '⏳ 投稿待ち'], sending: ['b-warn', '⏳ 送信中（結果を確認しています）'], unknown: ['b-warn', '⏳ 送信中（結果を確認しています）'], conflict: ['b-danger', '⚠ 要確認（Googleに別の返信があります）'], failed: ['b-danger', '⚠ 投稿に失敗'], cancelled: ['b-mute', '取り消し'] };
+const GDONE = { pending: ['b-warn', '✔ 投稿済み（Googleで審査中）'], approved: ['b-ok', '✔ 公開済み'], rejected: ['b-danger', '⚠ Googleが却下'] };
+const GREPLY = { pending: '審査中', approved: '公開済み', rejected: '却下', unspecified: '状態不明' };
+const GERR = { reauth_required: 'Googleとの連携の再認証が必要です。', unauthorized: 'Googleの認証が切れています。連携を確認してください。', location_unverified: 'この拠点は、Googleで確認が済んでいないか、権限がありません。', review_deleted: 'Google上で、口コミが削除されています。', approval_invalid: '承認が無効になりました。もう一度、承認を確認してください。', review_on_hold: '口コミが保留中です。', not_connected: 'Googleとの連携が解除されています。', consent_missing: '顧客の同意が確認できません。', integrity: '承認した文との不一致を検出したため、送りませんでした。', reply_exists: 'Googleに既存の返信があります。上書きはしません。', reply_differs: 'Googleに、別の内容の返信があります。上書きはしません。', rate_limited: 'Googleの利用制限のため、しばらく後に、再試行されます。', api_error: 'Google側のエラーのため、投稿できませんでした。' };
+function postBadge(send, google) {
+  if (!send) return '';
+  const m = send === 'succeeded' ? (GDONE[google] || ['b-warn', '✔ 投稿済み（公開の確認ができていません）']) : GPOST[send];
+  return m ? `<span class="badge ${m[0]}">${m[1]}</span>` : '';
+}
+function listGbp(r) {   // 一覧の行：Google由来の印と、Googleの返信・投稿の状態（本文なし）
+  if (!r.gbp_linked) return '';
+  const po = postBadge(r.gbp_post_state, r.gbp_google_state);
+  return '<span class="badge b-mute">Google</span> ' + (po || (r.gbp_reply_present ? `<span class="badge b-mute">Googleの返信：${GREPLY[r.gbp_reply_state] || '状態不明'}</span>` : ''));
+}
+function gbpCard(d, isNormal) {
+  const g = d.gbp; if (!g || !g.linked) return '';
+  const dr = d.draft, p = g.post, id = d.review.id;
+  const cur = dr && dr.versions.find(v => v.id === dr.current_version_id);
+  const open = p && ['queued', 'sending', 'unknown'].includes(p.send_state), done = p && p.send_state === 'succeeded';
+  let why = '';
+  if (g.deleted) why = 'Google上で、この口コミは削除されています。';
+  else if (done) why = 'この返信は、すでに、Googleへ投稿済みです。';
+  else if (open) why = '投稿の処理中です。完了まで、返信文の編集はできません。';
+  else if (p && p.send_state === 'conflict') why = 'Googleに、すでに、返信があります。上書きはしません。Googleの画面で確認し、口コミを同期してください（同期で、返信の有無が反映されます）。';
+  else if (g.reply_present) why = 'Googleに既存の返信があります。上書きはしません。Googleの画面で確認してください。';
+  else if (!dr || dr.status !== 'approved') why = '返信案が承認されると、投稿できます。';
+  else if (!isNormal) why = '保留中のため、投稿できません。';
+  const canPost = can('post_gbp') && !why;
+  const cause = p && ['failed', 'conflict'].includes(p.send_state) && p.error_kind ? `<p class="sub">${esc(GERR[p.error_kind] || '理由：' + p.error_kind)}</p>` : '';
+  const viol = p && p.policy_violation ? `<p class="sub">Googleの指摘：${esc(p.policy_violation)}</p>` : '';
+  const confirm = ui.gp?.[id] && canPost && cur ? `<div class="banner warn" role="alertdialog" aria-labelledby="gp-t"><b id="gp-t">この内容で、Googleに投稿します</b>
+    <p class="sub">投稿先：${esc(d.review.store_name)}${g.location_title ? ' ／ Googleの拠点：' + esc(g.location_title) : ''}</p>
+    <div class="text" id="gp-text">${esc(cur.body)}</div>
+    <p class="sub">投稿すると、Google上で、公開される場合があります（Googleの審査があります）。承認した文が、そのまま、送られます。</p>
+    <div class="row"><button data-act="gbp-post-go" data-id="${dr.id}" data-rid="${id}">投稿する</button> <button class="sec" data-act="gbp-post-close" data-rid="${id}">やめる</button></div></div>` : '';
+  return `<div class="card" id="gbp-card"><h3 style="margin-top:0">Googleへの投稿</h3>
+    <div class="row">${g.reply_present ? `<span class="badge b-mute">Googleの返信：あり（${GREPLY[g.reply_state] || '状態不明'}）</span>` : '<span class="badge b-mute">Googleの返信：なし</span>'} ${p ? postBadge(p.send_state, p.google_state) : ''}</div>
+    ${cause}${viol}${why ? `<p class="sub">${esc(why)}</p>` : ''}
+    <div class="row">${canPost ? `<button data-act="gbp-post-open" data-rid="${id}">Googleへ投稿…</button>` : ''}${p && p.send_state === 'queued' && can('post_gbp') ? ` <button class="sec" data-act="gbp-post-cancel" data-id="${p.id}">投稿を取り消す</button>` : ''}</div>${confirm}</div>`;
+}
+async function gbpPage() {
+  if (!can('view_gbp')) return '<h1>Google連携</h1><p class="sub">この画面は、統括管理者・品質責任者のみです。</p>';
+  const o = await api('/api/admin/gbp'), manage = can('manage_gbp');
+  const CST = { pending: '接続の途中（Googleでの同意が、終わっていません）', connected: '接続中', not_connected: '未接続', reauth_required: '再認証が必要', disconnected: '解除済み', revoke_pending: '解除済み（Google側の失効は未完了）' };
+  const RST = { succeeded: '成功', partial: '一部のみ成功', failed: '失敗', running: '実行中' };
+  const setup = o.setup && o.setup.configured === false ? '<div class="banner warn">Googleの連携は、申請・設定待ちです（Business Profile APIの利用申請と、OAuthクライアントの設定が必要です）。接続は、まだ、できません。</div>' : '';
+  const cards = o.clients.map(cl => {
+    const cn = cl.connection || { status: 'not_connected' }, cs = cl.consent, st = cl.sync_settings, last = cl.sync_runs?.[0], rc = cl.review_counts || {};
+    const consent = cs && cs.kind === 'granted' ? `同意済み（${esc(cs.consent_version)}／${(cs.scopes || []).map(esc).join('・')}）` : '未同意（Google連携の前に、顧客の同意の記録が必要です）';
+    const locs = cl.locations.length ? cl.locations.map(l => `<div class="row" data-loc="${l.id}"><b>${esc(l.title || l.gbp_location)}</b>${l.verified === false ? ' <span class="badge b-warn">未確認の拠点</span>' : ''}
+      ${manage ? `<select name="store" aria-label="紐付ける店舗"><option value="">店舗を選ぶ</option>${cl.stores.map(s => `<option value="${s.id}" ${s.id === l.store_id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select><button class="sec" data-act="gbp-link" data-id="${l.id}">紐付ける</button>${l.store_id ? `<button class="sec" data-act="gbp-unlink" data-id="${l.id}">紐付けを外す</button>` : ''}` : `<span class="sub">${l.store_name ? '店舗：' + esc(l.store_name) : '店舗：未紐付け'}</span>`}</div>`).join('') : '<p class="sub">拠点は、まだ、取得されていません。</p>';
+    const runs = (cl.sync_runs || []).map(r => `<tr><td>${fmt(r.started_at)}</td><td>${r.trigger === 'auto' ? '自動' : '手動'}</td><td>${RST[r.status] || esc(r.status)}</td><td>${r.fetched}／${r.created}／${r.updated}／${r.deleted}</td><td>${r.error_kind ? esc(r.error_kind) : ''}</td></tr>`).join('');
+    return `<div class="card" data-gc="${cl.id}"><h2 style="margin-top:0">${esc(cl.name)}</h2>
+      <div class="row"><span class="badge ${cn.status === 'connected' ? 'b-ok' : cn.status === 'reauth_required' ? 'b-danger' : 'b-mute'}">連携：${CST[cn.status] || esc(cn.status)}</span><span class="sub">${consent}</span></div>
+      ${cn.status === 'reauth_required' ? '<div class="banner hold">Googleとの連携の再認証が必要です。統括管理者が、もう一度、接続してください。</div>' : ''}
+      ${cn.status === 'revoke_pending' ? '<div class="banner warn" role="alert">⚠ このアプリに保存したトークンと本文は、削除済みです。ただし、Google側の失効が、完了していません。顧客（または、接続に使ったGoogleアカウントの持ち主）が、Googleアカウントの「セキュリティ」→「サードパーティのアクセス」（または「アカウントにアクセスできるアプリ」）で、このアプリのアクセスを削除してください。</div>' : ''}
+      ${manage ? `<details><summary>同意の記録</summary><label>版<input name="ver" value="v1" maxlength="20"></label>
+        <label class="opt"><input type="checkbox" name="s_read" checked>口コミの取得</label><label class="opt"><input type="checkbox" name="s_post" checked>返信の投稿</label>
+        <label>根拠のメモ（契約書の番号など）<input name="ev" maxlength="200"></label>
+        <div class="row"><button class="sec" data-act="gbp-consent">同意を記録する</button>${cs && cs.kind === 'granted' ? '<button class="sec" data-act="gbp-consent-revoke">同意の取り消しを記録する</button>' : ''}</div></details>
+        <div class="row" style="margin:8px 0"><button data-act="gbp-connect" ${cn.status === 'connected' ? 'class="sec"' : ''}>${cn.status === 'connected' ? 'Googleへ再接続' : 'Googleに接続'}</button>
+        ${cn.status === 'connected' ? '<button class="sec" data-act="gbp-locsync">拠点を再取得</button><button class="dng" data-act="gbp-disconnect">連携を解除</button>' : ''}</div>` : ''}
+      <h3>拠点と店舗の紐付け</h3>${locs}
+      <h3>口コミの同期</h3>
+      <p class="sub">${last ? `最終：${fmt(last.started_at)}（${RST[last.status] || esc(last.status)}${last.error_kind ? '／' + esc(last.error_kind) : ''}）` : 'まだ、同期していません'}${st && st.enabled && st.next_run_at ? `／次回予定：${fmt(st.next_run_at)}` : ''}｜Google由来の未返信 ${rc.unreplied ?? 0}件・返信あり ${rc.replied ?? 0}件</p>
+      <div class="row"><button data-act="gbp-reviews-sync" ${cn.status === 'connected' ? '' : 'disabled'}>今すぐ同期</button></div>
+      ${cl.sync_state && cl.sync_state.enabled && !cl.sync_state.responsible_ok ? '<div class="banner hold" role="alert">⚠ 自動同期は、止まっています。同期の責任者が、有効な統括管理者ではなくなりました。統括管理者が、自動同期の設定を、あらためて、有効にしてください（有効にした人が、責任者になります）。</div>' : ''}
+      ${manage ? `<details><summary>自動同期の設定${st && st.enabled ? '（有効）' : '（無効）'}</summary><p class="sub">有効にした人が、同期の責任者として記録されます。</p>
+        <label class="opt"><input type="checkbox" name="en" ${st && st.enabled ? 'checked' : ''}>自動で同期する</label>
+        <label>間隔（分）<select name="iv">${[30, 60, 180, 720].map(n => `<option ${st && st.interval_minutes === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+        <label>初回に取り込む期間（日）<input name="lb" type="number" min="1" max="365" value="${st ? st.lookback_days : 90}"></label>
+        <label class="opt"><input type="checkbox" name="ag" ${!st || st.auto_generate ? 'checked' : ''}>返信案を自動で生成する（通常の口コミのみ）</label>
+        <label>1日の自動生成の上限（件）<input name="dl" type="number" min="0" max="500" value="${st ? st.daily_generate_limit : 50}"></label>
+        <button data-act="gbp-settings-save">設定を保存</button></details>` : ''}
+      ${runs ? `<details><summary>同期の履歴（直近${cl.sync_runs.length}件）</summary><table><thead><tr><th>開始</th><th>種別</th><th>結果</th><th>取得／新規／更新／削除</th><th>エラー</th></tr></thead><tbody>${runs}</tbody></table></details>` : ''}</div>`;
+  }).join('');
+  const gc = await api('/api/admin/gbp-content').catch(() => null);
+  return `<h1>Google連携</h1><p class="sub">Googleの口コミの取得・返信の投稿の状態です。口コミの本文は、Googleの規約により、期限つきで保管され、期限が来ると削除されます。</p>${setup}${cards || '<p class="sub">顧客が、登録されていません。</p>'}
+    ${gc ? `<div class="card"><h3 style="margin-top:0">期限つき本文の保管状況</h3><p class="sub">保管中 ${gc.rows ?? 0}件${gc.expired_pending ? `／期限切れで未削除 ${gc.expired_pending}件` : ''}${gc.next_expiry ? `／次の期限：${fmt(gc.next_expiry)}` : ''}</p></div>` : ''}`;
+}
+
+async function gbpAct(a, t, id, rid) {
+  const box = t.closest('[data-gc]'), cid = box?.dataset.gc, f = (n) => box?.querySelector('[name=' + n + ']');
+  if (a === 'gbp-post-open') { (ui.gp ||= {})[rid] = true; return render(); }
+  if (a === 'gbp-post-close') { (ui.gp ||= {})[rid] = false; return render(); }
+  if (a === 'gbp-post-go') { (ui.gp ||= {})[rid] = false; return run(() => api('/api/admin/gbp/posts', 'POST', { draft_id: id }), 'Googleへの投稿を依頼しました。結果は、この画面に表示されます'); }
+  if (a === 'gbp-post-cancel') return run(() => api('/api/admin/gbp/posts/' + id + '/cancel', 'POST'), '投稿を取り消しました');
+  if (a === 'gbp-consent') return run(() => api('/api/admin/gbp/consent', 'POST', { client_id: cid, version: f('ver').value, scopes: [f('s_read').checked ? 'review_read' : null, f('s_post').checked ? 'reply_post' : null].filter(Boolean), evidence: f('ev').value }), '同意を記録しました');
+  if (a === 'gbp-consent-revoke') { if (!confirm('この顧客の同意の取り消しを記録します。以降、Googleからの取得・投稿は、できなくなります。保存している口コミの本文も、削除されます。よろしいですか？')) return; return run(() => api('/api/admin/gbp/consent', 'POST', { client_id: cid, version: f('ver').value, scopes: [], evidence: f('ev').value || '取り消し', kind: 'revoked' }), '同意の取り消しを記録しました'); }
+  if (a === 'gbp-connect') { try { const r = await api('/api/admin/gbp/connect', 'POST', { client_id: cid }); if (r.status === 'redirect') { location.href = r.auth_url; return; } toast(r.message || '接続できません'); } catch (e) { toast(e.message); } return; }
+  if (a === 'gbp-locsync') return run(() => api('/api/admin/gbp/sync', 'POST', { client_id: cid }), '拠点を再取得しました');
+  if (a === 'gbp-link') { const sid = t.closest('[data-loc]').querySelector('[name=store]').value; if (!sid) return toast('店舗を選んでください'); return run(() => api('/api/admin/gbp/locations/' + id + '/link', 'POST', { store_id: sid }), '店舗に紐付けました');
+  }
+  if (a === 'gbp-unlink') { if (!confirm('紐付けを外します。以降、この拠点の口コミは、取り込まれません。よろしいですか？')) return; return run(() => api('/api/admin/gbp/locations/' + id + '/unlink', 'POST'), '紐付けを外しました'); }
+  if (a === 'gbp-disconnect') { if (!confirm('Googleとの連携を解除します。保存しているトークンと、期限つきの口コミ本文を、削除します。よろしいですか？')) return; return run(async () => { const r = await api('/api/admin/gbp/disconnect', 'POST', { client_id: cid }); toast(r.status === 'revoke_pending' ? '連携は解除し、保存したトークンと本文は削除しました。ただし、Google側の失効は完了していません。画面の案内に従って、Googleアカウント側で、アクセスを削除してください' : '連携を解除しました', r.status === 'revoke_pending' ? 'err' : 'okm'); return r; }); }
+  if (a === 'gbp-reviews-sync') return run(async () => { const r = await api('/api/admin/gbp/reviews/sync', 'POST', { client_id: cid }); if (r.status && r.status !== 'succeeded') throw new Error('同期は、完全には、成功しませんでした（' + r.status + '）。履歴を確認してください'); return r; }, '同期しました');
+  if (a === 'gbp-settings-save') return run(() => api('/api/admin/gbp/sync-settings', 'POST', { client_id: cid, enabled: f('en').checked, interval_minutes: Number(f('iv').value), lookback_days: Number(f('lb').value), auto_generate: f('ag').checked, daily_generate_limit: Number(f('dl').value) }), '自動同期の設定を保存しました');
 }
 
 // ---------- 操作（クリック・フォーム） ----------
@@ -487,7 +598,7 @@ document.addEventListener('submit', async (ev) => {
 });
 document.addEventListener('change', (ev) => {
   const a = ev.target.dataset.act;
-  if (a === 'filter-store') location.hash = '#/reply' + (ev.target.value ? '?store=' + ev.target.value : '');
+  if (a === 'filter-store') { const f = new URLSearchParams(location.hash.split('?')[1] || '').get('filter'); location.hash = '#/reply' + (ev.target.value || f ? '?' + new URLSearchParams({ ...(ev.target.value ? { store: ev.target.value } : {}), ...(f ? { filter: f } : {}) }) : ''); }
   if (a === 'learning-store') { ui.learningStore = ev.target.value; render(); }
   if (a === 'store-sel') { ui.storeSel = ev.target.value; render(); }
 });
@@ -500,6 +611,8 @@ document.addEventListener('click', async (ev) => {
   if (a === 'logout') { await api('/api/logout', 'POST'); me = null; location.hash = MODE === 'code' ? '#/home' : '#/login'; return render(); }
   if (a === 'post-diff') return run(async () => { await api(`/api/drafts/${id}/post-diff`, 'POST', { text: val('#pd-text') }); }, '投稿後の修正を記録しました。学習の根拠になります');
   if (a === 'post-done') { const txt = $('#appr').textContent; try { await navigator.clipboard.writeText(txt); } catch { /* コピーできなくても、記録は続ける */ } return run(async () => { await api(`/api/drafts/${id}/post`, 'POST', { text: txt }); }, 'コピーして、投稿済みにしました'); }
+  if (a === 'filter-chip') { const st = new URLSearchParams(location.hash.split('?')[1] || '').get('store') || ''; const f = t.dataset.f; location.hash = '#/reply' + (st || f ? '?' + new URLSearchParams({ ...(st ? { store: st } : {}), ...(f ? { filter: f } : {}) }) : ''); return; }
+  if (a.startsWith('gbp-')) return gbpAct(a, t, id, rid);
   if (a === 'step') { ui.step[id] = Number(t.dataset.n); forceTop = true; return render(); }
   if (a === 'tab') { ui.setTab[id] = Number(t.dataset.n); return render(); }
   if (a === 'hold') return run(() => api(`/api/reviews/${id}/hold`, 'POST', { reason_code: t.dataset.code, note: val('#cn') || val('#hn') }), '品質責任者確認（保留）に引き上げました');

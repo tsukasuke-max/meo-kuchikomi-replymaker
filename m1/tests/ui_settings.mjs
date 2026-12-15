@@ -53,7 +53,8 @@ rec('削除すると、一覧から消える', !m().textContent.includes('試験
   const dm = new JSDOM(html, { url: BASE + '/', runScripts: 'outside-only', pretendToBeVisual: true }); const w2 = dm.window, d2 = dm.window.document;
   w2.fetch = (u, o = {}) => fetch(BASE + u, { ...o, headers: { ...(o.headers || {}), Cookie: ck } });
   w2.location.hash = '#/admin'; w2.eval(appjs); await wait(1800);
-  rec('統括管理者：「顧客・店舗」の画面に、顧客・店舗の登録がある（店舗情報の入力欄は、ない）', !!d2.querySelector('[data-act=add-client]') && !d2.querySelector('#fc') && [...d2.querySelectorAll('#nav a')].map(a => a.textContent).join(',') === 'ホーム,品質確認,店舗学習,店舗情報,顧客・店舗', [...d2.querySelectorAll('#nav a')].map(a => a.textContent).join(','));
+  rec('統括管理者：「顧客・店舗」の画面に、顧客・店舗の登録がある（店舗情報の入力欄は、ない）', !!d2.querySelector('[data-act=add-client]') && !d2.querySelector('#fc') && [...d2.querySelectorAll('#nav a')].map(a => a.textContent).join(',') === 'ホーム,品質確認,店舗学習,店舗情報,Google連携,顧客・店舗', [...d2.querySelectorAll('#nav a')].map(a => a.textContent).join(','));
+  rec('統括管理者：「顧客・店舗」の画面に、AIの利用量・料金の欄があり、既定は、外部AIを使っていないと表示', d2.body.textContent.includes('AIの利用量・料金') && d2.body.textContent.includes('外部AIは、使っていません'));
   w2.location.hash = '#/settings'; await wait(1800);
   rec('統括管理者：「店舗情報」の画面に、顧客・店舗の登録は、ない', !d2.querySelector('[data-act=add-client]') && !!d2.querySelector('#fc')); }
 console.log(`${results.filter(Boolean).length}/${results.length}`); process.exit(results.every(Boolean) ? 0 : 1);

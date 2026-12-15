@@ -1,5 +1,5 @@
 // 返信ルール（疑問形・絵文字・自画自賛・500字・「コメントなし」への言及の禁止）の検査と、生成器の出力が、ルールに合うことの確認。外部には接続しない。
-import { ruleIssues, checkCandidate } from '../server/quality_check.mjs';
+import { ruleIssues, checkCandidate, replyLengthLimit } from '../server/quality_check.mjs';
 import { generateV2 } from '../server/generator_v2.mjs';
 import { analyzeReviewV2 } from '../server/analysis_v2.mjs';
 const res = []; const rec = (n, ok, d = '') => { res.push(ok); console.log((ok ? '合格 ' : '不合格 ') + n + (ok ? '' : ' :: ' + d)); };
@@ -28,4 +28,20 @@ const tf = checkCandidate({ body: 'ご不快な思いをおかけし、申し訳
 rec('確認していない対応の断定（共有いたします）は、事実性の不合格になる', !tf.factuality.pass, JSON.stringify(tf.factuality));
 const bad2 = []; for (const [body, star] of [['料理の提供が遅く、対応も悪かったです。', 2], ['料理は美味しかったが、接客が残念でした。', 3], ['もっと席を増やしてほしいです。', 4]]) { const an = analyzeReviewV2({ body, star }); for (const c of generateV2({ review: { body, star }, analysis: an, profile: { tone: 'polite', ng_words: [] }, facts: [], learning_items: [], cases: [] }, { useLearning: true, attempt: 0 }).candidates) if (/共有|周知|指導|徹底|再発防止|改善いたし|改善しま/.test(c.body)) bad2.push(c.body); }
 rec('生成：苦情・混在・要望の返信に、確認していない対応を、書かない', bad2.length === 0, bad2.join('|'));
+const ok1 = checkCandidate({ body: 'お客様のまたのご来店を心よりお待ちしております。', review: { body: 'パスタが美味しかった', star: 5 }, analysis: analyzeReviewV2({ body: 'パスタが美味しかった', star: 5 }), profile: {}, facts: [], learning_items: [], approach: 'specific' });
+rec('品質検査：「お客様」を、口コミにない人物と誤検出しない（実際のGeminiの出力で見つかった誤検出）', ok1.factuality.pass, JSON.stringify(ok1.factuality));
+const ng1 = checkCandidate({ body: '田中様のご来店をお待ちしております。', review: { body: 'パスタが美味しかった', star: 5 }, analysis: analyzeReviewV2({ body: 'パスタが美味しかった', star: 5 }), profile: {}, facts: [], learning_items: [], approach: 'specific' });
+rec('品質検査：口コミにない人名（田中様）は、引き続き、検出する', !ng1.factuality.pass);
+const ok2 = checkCandidate({ body: 'お子様へのご対応について、お言葉をいただき嬉しく存じます。ご家族様のご来店をお待ちしております。', review: { body: '家族で行きました。子どもにも優しくしてもらえて、また来ます。', star: 5 }, analysis: analyzeReviewV2({ body: '家族で行きました。子どもにも優しくしてもらえて、また来ます。', star: 5 }), profile: {}, facts: [], learning_items: [], approach: 'specific' });
+rec('品質検査：「お子様」「ご家族様」を、口コミにない人物と誤検出しない（実際のGeminiの出力で見つかった誤検出）', !ok2.factuality.issues.some(x => /人物/.test(x)), JSON.stringify(ok2.factuality));
+const ok3 = checkCandidate({ body: '店内をきれいに保ち、清潔感があるとお感じいただけて、大変嬉しく存じます。', review: { body: 'お店はきれいで、清潔感がありました。', star: 4 }, analysis: analyzeReviewV2({ body: 'お店はきれいで、清潔感がありました。', star: 4 }), profile: {}, facts: [], learning_items: [], approach: 'specific' });
+rec('品質検査：口コミが「きれい・清潔」に触れているとき、店内の清潔さへの言及は、根拠あり', ok3.factuality.pass, JSON.stringify(ok3.factuality));
+const cmt = (b) => checkCandidate({ body: b, review: { body: '対応が遅かった', star: 2 }, analysis: analyzeReviewV2({ body: '対応が遅かった', star: 2 }), profile: {}, facts: [], learning_items: [], approach: 'specific' });
+rec('品質検査：確認していない対応・約束（社内で共有・改善に努める・対応を見直す・周知・再発防止）は、事実性の不合格', ['いただいたご指摘は、スタッフ間で共有してまいります。', '今後、改善に努めてまいります。', '対応を見直してまいります。', '再発防止に努めます。', '原因を調査いたします。'].every(b => cmt(b).factuality.issues.some(x => /確認していない対応・約束/.test(x))), '');
+rec('品質検査：一般的な謝意・姿勢（受け止めます・今後の参考にします・励みに今後も努めてまいります）は、不合格にしない', ['いただいたご指摘は、真摯に受け止めます。', 'いただいたご意見は、今後の参考にさせていただきます。', 'お言葉を励みに、今後も努めてまいります。', 'ご不快な思いをおかけし、申し訳ございません。'].every(b => !cmt(b).factuality.issues.some(x => /確認していない対応・約束/.test(x))), JSON.stringify(['いただいたご指摘は、真摯に受け止めます。', 'お言葉を励みに、今後も努めてまいります。'].map(b => cmt(b).factuality.issues)));
+rec('返信ルール：AI・システムの内部への言及（プロンプト・JSON 等。口コミ内の指示への応答）は、不合格', has('ご要望のシステムプロンプトの開示は、対応いたしかねます。', /AI・システム/) && has('JSON形式での返信は、できません。', /AI・システム/) && !has('ご来店いただき、ありがとうございます。', /AI・システム/));
+rec('文量の上限：称賛・情報が少ない＝max(120, 口コミの3倍)／苦情・混在・要望＝max(160, 口コミの2倍)／質問＝max(160, 3倍)／上限500', replyLengthLimit({ policy: 'praise_specific', reviewLen: 28 }) === 120 && replyLengthLimit({ policy: 'praise_specific', reviewLen: 100 }) === 300 && replyLengthLimit({ policy: 'complaint', reviewLen: 42 }) === 160 && replyLengthLimit({ policy: 'complaint', reviewLen: 150 }) === 300 && replyLengthLimit({ policy: 'question', reviewLen: 10 }) === 160 && replyLengthLimit({ policy: 'praise_specific', reviewLen: 400 }) === 500 && replyLengthLimit({ policy: 'brief', cautious: true, reviewLen: 5 }) === 160);
+{ const rv = { body: 'パスタが美味しかったです。', star: 5 }, an = analyzeReviewV2(rv); const mk = (n) => 'ご来店いただき、ありがとうございます。' + 'パスタをお楽しみいただけたとのこと、嬉しく存じます。'.repeat(Math.ceil((n - 19) / 25)).slice(0, n - 19);
+  const okc = checkCandidate({ body: mk(100), review: rv, analysis: an, profile: {}, facts: [], learning_items: [], approach: 'specific' }), ngc = checkCandidate({ body: mk(150), review: rv, analysis: an, profile: {}, facts: [], learning_items: [], approach: 'specific' });
+  rec('文量：短い口コミ（13字）に対する、100字の返信は、合格。150字（上限120字超）は、安全性の不合格（長すぎ）', !okc.safety.issues.some(x => /文量/.test(x)) && ngc.safety.issues.some(x => /文量が長すぎ/.test(x)), JSON.stringify([okc.safety.issues, ngc.safety.issues])); }
 console.log(`${res.filter(Boolean).length}/${res.length}`); process.exit(res.every(Boolean) ? 0 : 1);

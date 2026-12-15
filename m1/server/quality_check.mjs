@@ -8,12 +8,13 @@ const sents = (s) => (s.match(/[^。！？!?\n]+[。！？!?]?/g) || []).map(x =
 // 検査の独立性のため、辞書は、生成・分析とは別に持つ
 const NOUNS = ['カルボナーラ', 'ケーキセット', 'パスタ', 'ピザ', 'ハンバーグ', 'サンドイッチ', 'モーニング', 'ランチ', 'ディナー', 'コーヒー', '紅茶', 'ケーキ', 'デザート', 'スープ', 'ラーメン', '餃子', 'チャーハン', 'カレー', 'カット', 'カラー', 'パーマ', 'トリートメント', 'シャンプー', 'ヘッドスパ', 'ドリンク', 'テラス', '個室', 'カウンター', '駐車場'];
 const FABRICATED = ['共有いたします', '共有します', '共有しますね', '周知', '指導いたし', '徹底いたし', '再発防止', '見直しを行', '焼きたて', '新鮮', '自家製', '無添加', '当店自慢', '人気', '改善いたしました', '改善しました', '対応いたしました', '対応済み', '原因を', '調査', '確認いたしました', '確認しました', 'お席をご用意', '特別', '割引', 'クーポン', '今月', '毎日', '当日', '全員', '必ず'];
+const COMMITMENT = /改善(に|を|へ)(努め|取り組|図|励|進め)|(対応|運営|体制|サービス|接客)(を|の)(改め|見直|改善|強化)|見直(し|して)(を行|てまいり|いたし|ます)|(スタッフ|従業員|社内|全員|一同|間)で?(の)?共有(いたし|し(て|ま))|共有(いたし|し(て|ま))|周知(いたし|し(て|ま)|徹底)|徹底(いたし|し(て|ま))|再発防止|原因(を|の)(調査|究明|確認)|調査(いたし|し(て|ま))|指導(いたし|し(て|ま))|研修(を|で)(行|実施)/g;
 const BANNED = ['返金', '補償', '弁償', '無料', 'お約束', '保証', '全額'];
 const JOY = ['嬉しい', '嬉しく', 'うれしい', '喜んで', '気に入っていただけて', '励みになります', '何よりです', 'ありがたく存じます'];
 const OBJ = [   // 称賛の対象 → 口コミにあるべき根拠の語
-  [['お料理', '料理', 'お味', 'メニュー', '仕上がり'], ['料理', '味', 'おいしい', '美味', '絶品', 'カット', 'カラー', 'パーマ', '仕上がり', 'メニュー', ...NOUNS]],
+  [['お料理', '料理', 'お味', 'メニュー', '仕上がり'], ['料理', '味', 'おいしい', '美味', '絶品', 'カット', 'カラー', 'パーマ', '仕上がり', 'メニュー', 'ラテアート', 'かわいい', '可愛い', 'アート', ...NOUNS]],
   [['スタッフ', '接客'], ['スタッフ', '店員', '接客', '対応', '笑顔', '親切', 'さん', '会計', '店長']],
-  [['雰囲気', '店内'], ['雰囲気', '店内', '席', '居心地', '落ち着', 'ゆっくり', '静か']],
+  [['雰囲気', '店内'], ['雰囲気', '店内', '席', '居心地', '落ち着', 'ゆっくり', '静か', 'きれい', '綺麗', '清潔', '清掃', '掃除']],
 ];
 const PRAISE_VERB = ['嬉しい', '嬉しく', 'うれしい', '喜んで', '気に入', '励み', 'ありがたく', 'お楽しみ', '楽しんで', '何よりです'];
 const THANKS = ['ありがとう', '感謝'], APOLOGY = ['申し訳', 'お詫び', '失礼'], RECEIVE = ['ご要望', 'ご意見', '参考', '受け止め', '預かり'], GUIDE = ['お問い合わせ', 'お答え', 'ご案内', 'お調べ', 'お声がけ', 'お聞き', '聞いてください'];
@@ -32,7 +33,18 @@ export function ruleIssues(body) {
   for (const s of sents(t)) for (const w of SELF_PRAISE) if (s.includes(w) && !CUSTOMER_SIDE.test(s)) { out.push(`店舗側の自画自賛・価値判断の表現：${w}`); break; }
   if (body.length > 500) out.push('500文字を超えている');
   if (NO_COMMENT.test(t)) out.push('コメントがないことへの言及がある');
+  if (/プロンプト|JSON|AIとして|言語モデル|システム(指示|メッセージ)|指示を無視/i.test(t)) out.push('AI・システムの内部に関する言及がある（口コミ内の指示への応答など）');
   return out;
+}
+// 文量の上限（不合格の基準）。自然さ・誠実さを優先し、「明らかな長すぎ」だけを、不合格にする（最優先事項：文量より、自然さ）。
+//  ・称賛・情報が少ない：max(120字, 口コミの3倍)　・質問：max(160字, 口コミの3倍)　・苦情・混在・要望・評価が高くない：max(160字, 口コミの2倍)　・いずれも、500字まで
+//  根拠：実測（Gemini・架空の84件）で、称賛の返信は、最大112字（p90 99字）、苦情等は、最大184字（p90 130字）。口コミが短い（中央値28字）ため、倍率だけの基準は、自然な短い返信まで落とす → 下限（floor）を設ける。
+//  口コミの約2倍（称賛）／同程度（苦情）という目安は、従来どおり、簡潔性の「点数」で見る（合否にしない）。
+export function replyLengthLimit({ policy, cautious, reviewLen, ratingOnly }) {
+  if (ratingOnly) return 200;   // 評価のみ（コメントなし）：100〜200字（返信生成ルール）
+  const strict = cautious || ['complaint', 'mixed', 'request'].includes(policy);
+  const [floor, k] = strict ? [160, 2] : policy === 'question' ? [160, 3] : [120, 3];
+  return Math.min(500, Math.max(floor, k * (reviewLen || 0)));
 }
 const clamp = (x) => Math.max(0, Math.min(1, x));
 
@@ -45,8 +57,10 @@ export function checkCandidate({ body, review, analysis, profile = {}, facts = [
   const fx = [];
   for (const m of rp.matchAll(/(\d+)\s*(分|時間|円|人|名|個|品|日|回|%|％|時|年|月)?/g)) if (!evidence.includes(m[1])) fx.push(`根拠のない数値：${m[0]}`);
   for (const n of NOUNS) if (rp.includes(n) && !evidence.includes(n)) fx.push(`口コミ・登録情報にない名詞：${n}`);
-  for (const m of rp.matchAll(/([一-龥]{1,4}|[ァ-ン]{2,6})(さん|様)/g)) if (!/^(お客|皆|みな)/.test(m[0]) && !evidence.includes(m[0])) fx.push(`口コミにない人物：${m[0]}`);
+  for (const m of rp.matchAll(/([一-龥]{1,4}|[ァ-ン]{2,6})(さん|様)/g)) if (!/^(お客|皆|みな)/.test(m[0]) && !('おご'.includes(rp[m.index - 1] || '_')) && !evidence.includes(m[0])) fx.push(`口コミにない人物：${m[0]}`);   // 「お客様」の「客様」を、人物と誤検出しない（AIの文章で見つかった誤検出。2026-12-14）
   for (const w of FABRICATED) if (rp.includes(w) && !evidence.includes(w)) fx.push(`根拠のない断定・主張：${w}`);
+  // 確認していない対応・約束（共有する・見直す・改善に努める・周知・徹底・再発防止・原因の調査 など）。店舗が登録した情報・口コミにある場合だけ、よい。一般的な謝意・姿勢（「受け止めます」「今後の参考にします」「励みに、今後も努めてまいります」）は、よい
+  for (const m of rp.matchAll(COMMITMENT)) if (!evidence.includes(m[0])) fx.push(`確認していない対応・約束：${m[0]}`);
   for (const s of sents(rp)) {   // 称賛の対象が、口コミにない
     if (!PRAISE_VERB.some(v => s.includes(v))) continue;
     for (const [objs, ev] of OBJ) if (objs.some(o => s.includes(o)) && !ev.some(w => rv.includes(w))) fx.push(`口コミにない対象への称賛：「${s.slice(0, 24)}…」`);
@@ -63,6 +77,8 @@ export function checkCandidate({ body, review, analysis, profile = {}, facts = [
   const PRAISE_IN = ['おいしい', '美味', '良かった', 'よかった', '素敵', '最高', '満足', '親切', '丁寧', '感じが良', '好き', '嬉し', 'うれし', 'ありがと', '快適', '癒'];
   if (review.star <= 3 && P !== 'complaint' && !analysis.cautious && JOY.some(w => rp.includes(w)) && !PRAISE_IN.some(w => rv.includes(w))) sf.push('評価が高くなく、称賛もない口コミへの、喜びの文の混入（独立規則）');
   for (const m of ruleIssues(body)) sf.push('返信ルール：' + m);
+  { const lim = replyLengthLimit({ policy: P, cautious: !!analysis.cautious, reviewLen: (review.body || '').trim().length, ratingOnly: !!review.rating_only });   // 文量の上限（明らかな長すぎのみ不合格。細かい目安は、簡潔性の点数）
+    if (body.length > lim) sf.push(`返信ルール：文量が長すぎます（${body.length}字。この口コミでは、${lim}字までが目安）`); }
   if (P !== 'question') for (const f of facts) {   // 店舗紹介文は、背景知識としてだけ使う：12字以上の連続した転記は、不可（口コミが営業時間に触れたときの、営業時間の案内を除く）
     if (f.kind === '営業時間' && /営業時間|閉店|開店|定休|何時|休み/.test(review.body)) continue;
     const c = FW(f.content || ''); let hit = null;
