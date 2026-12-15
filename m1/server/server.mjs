@@ -10,7 +10,7 @@ import { diffSentences, diffRatio } from './stub_ai.mjs';   // 差分の算出�
 import { analyzeReviewV2, ANALYZER_VERSION } from './analysis_v2.mjs';
 import { generateV2, GENERATOR_VERSION } from './generator_v2.mjs';
 import { checkSet, CHECKER_VERSION } from './quality_check.mjs';
-import { isRatingOnly, ratingOnlyAnalysis, generateRatingOnly } from './rating_only.mjs';
+import { isRatingOnly, ratingOnlyAnalysis, generateRatingOnly, RATING_ONLY_BODY } from './rating_only.mjs';
 import { loadAiConfig, describeConfig } from './ai/config.mjs';
 import { createProvider } from './ai/providers.mjs';
 import { runReplyPipeline } from './ai/pipeline.mjs';
@@ -171,7 +171,8 @@ async function analyzeAndRecord(c, reviewId) {
   return (await one(c, 'select rpc_record_analysis($1, $2, $3, $4, $5, $6, $7) as v', [reviewId, a.analyzer, a.sentiment, a.topics, a.summary, a.intent, a.policy])).v;
 }
 route('POST', '/api/reviews', async ({ c, body }) => {
-  const id = (await one(c, 'select rpc_register_review($1, $2, $3, $4) as v', [body.store_id, body.star, body.posted_on || null, body.body])).v;
+  const noComment = body.rating_only === true && String(body.body || '').trim() === '';   // コメントなし（星の評価のみ）：明示の指定があるときだけ。本文が空なだけでは、受け付けない
+  const id = (await one(c, 'select rpc_register_review($1, $2, $3, $4) as v', [body.store_id, body.star, body.posted_on || null, noComment ? RATING_ONLY_BODY : body.body])).v;
   const analysis = await analyzeAndRecord(c, id);
   // 規則で「通常」（重大案件・事実確認に該当せず、基礎情報あり）になったときは、続けて、返信案を3つ生成する。保留のときは、生成しない（DBが強制）
   let generated = null;

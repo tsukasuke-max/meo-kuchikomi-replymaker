@@ -213,7 +213,8 @@ function newReviewCard() {
   if (!can('register_review')) return '<div class="banner warn">口コミを登録する権限がありません。</div>';
   return `<div class="card"><h2 style="margin-top:0">口コミを入力する</h2><p class="sub">口コミを入れて「登録して、返信案を出す」を押すと、すぐに返信案が3つ出ます。重大案件・事実確認の疑いがあるときは、保留になり、品質責任者が確認します。架空の口コミだけを入力してください。</p>
   <form data-form="new-review"><label for="ns">店舗</label><select id="ns">${storeOptions('')}</select><label for="nst">星</label><select id="nst">${[5, 4, 3, 2, 1].map(n => `<option>${n}</option>`).join('')}</select>
-  <label for="nb">口コミ本文</label><textarea id="nb" required maxlength="2000"></textarea><p><button type="submit">登録して、返信案を出す</button></p></form></div>`;
+  <label class="opt"><input type="checkbox" id="nro" data-act="toggle-ro">コメントなし（星の評価のみ）</label>
+  <label for="nb">口コミ本文</label><textarea id="nb" required maxlength="2000"></textarea><p class="sub" id="nro-note" hidden>星の評価だけの口コミです。書かれていない理由や内容は、補いません。星に応じた、短い返信案（100〜200字）が出ます。</p><p><button type="submit">登録して、返信案を出す</button></p></form></div>`;
 }
 
 // ---------- 口コミ詳細（3ステップ：①理解の確認 ②案を選んで編集 ③最終確認して提出） ----------
@@ -594,10 +595,11 @@ document.addEventListener('submit', async (ev) => {
   const f = ev.target.dataset.form; if (!f) return; ev.preventDefault();
   if (f === 'code-entry') { try { await api('/api/code-entry', 'POST', { code: $('#cd').value }); me = null; location.hash = '#/home'; await render(); } catch (e) { toast(e.message); } }
   if (f === 'login') { try { await api('/api/login', 'POST', { login: $('#lg').value, password: $('#pw').value }); me = null; location.hash = '#/home'; await render(); } catch (e) { toast(e.message); } }
-  if (f === 'new-review') run(async () => { const r = await api('/api/reviews', 'POST', { store_id: $('#ns').value, star: Number($('#nst').value), body: $('#nb').value }); location.hash = '#/review/' + r.id; toast(r.generated ? '登録しました。返信案ができました' : '登録しました。重大案件・事実確認の可能性があるため、保留になりました（品質責任者が確認します）', r.generated ? 'okm' : 'err'); });
+  if (f === 'new-review') run(async () => { const r = await api('/api/reviews', 'POST', { store_id: $('#ns').value, star: Number($('#nst').value), body: $('#nro').checked ? '' : $('#nb').value, rating_only: $('#nro').checked }); location.hash = '#/review/' + r.id; toast(r.generated ? '登録しました。返信案ができました' : '登録しました。重大案件・事実確認の可能性があるため、保留になりました（品質責任者が確認します）', r.generated ? 'okm' : 'err'); });
 });
 document.addEventListener('change', (ev) => {
   const a = ev.target.dataset.act;
+  if (a === 'toggle-ro') { const on = ev.target.checked, nb = $('#nb'); nb.disabled = on; nb.required = !on; if (on) nb.value = ''; $('#nro-note').hidden = !on; return; }
   if (a === 'filter-store') { const f = new URLSearchParams(location.hash.split('?')[1] || '').get('filter'); location.hash = '#/reply' + (ev.target.value || f ? '?' + new URLSearchParams({ ...(ev.target.value ? { store: ev.target.value } : {}), ...(f ? { filter: f } : {}) }) : ''); }
   if (a === 'learning-store') { ui.learningStore = ev.target.value; render(); }
   if (a === 'store-sel') { ui.storeSel = ev.target.value; render(); }
