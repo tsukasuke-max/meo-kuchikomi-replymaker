@@ -21,7 +21,17 @@ import { PG_PORT, APPPASS_FILE, CODE_KEY_FILE, readSecret } from '../config.mjs'
 const __dir = path.dirname(fileURLToPath(import.meta.url));
 const WEB = path.join(__dir, '..', 'web');
 const PORT = Number(process.env.M1_PORT_HTTP || 8787);
-const HOST = '127.0.0.1';
+// ---------- 公開（本番）モードの設定（設計：docs/ネット公開_設計案.md）----------
+//   M1_ENV=production：開発用ログインを、禁止。Cookie に Secure。HSTS。M1_PUBLIC_HOST（公開のホスト名）が必須。
+//   M1_HOST：待ち受けのアドレス（既定は 127.0.0.1。公開は、同じサーバーのリバースプロキシ（Caddyなど）から、つなぐ。外部へは、直接、出さない）
+//   M1_TRUST_PROXY=1：リバースプロキシ配下（接続元IPを、X-Forwarded-For の、プロキシが追加した末尾から読む）
+const PROD = process.env.M1_ENV === 'production';
+const HOST = process.env.M1_HOST || '127.0.0.1';
+const PUBLIC_HOST = (process.env.M1_PUBLIC_HOST || '').trim().toLowerCase();
+const TRUST_PROXY = process.env.M1_TRUST_PROXY === '1';
+if (PROD && !/^[a-z0-9.-]+(:\d{1,5})?$/.test(PUBLIC_HOST)) { console.error('M1_ENV=production には、M1_PUBLIC_HOST（公開のホスト名。例：reply.example.jp）の設定が、必要です'); process.exit(1); }
+if (PROD && !['127.0.0.1', '::1', 'localhost'].includes(HOST) && process.env.M1_ALLOW_PUBLIC_BIND !== '1') { console.error('本番モードでは、待ち受けは、127.0.0.1（リバースプロキシ経由）にしてください。直接、公開するときだけ、M1_ALLOW_PUBLIC_BIND=1'); process.exit(1); }
+const SEC = PROD ? '; Secure' : '';   // Cookie の Secure（HTTPSのときだけ、送られる）
 const DB = {
   host: 'localhost', port: PG_PORT, database: process.env.M1_DB || 'm1_proto', user: 'm1_app',
   password: process.env.M1_APP_PASS || readSecret(APPPASS_FILE),
@@ -33,7 +43,11 @@ async function purgeExpiredContent() {
   try { const r = await pool.query('select m1_gbp_purge_expired() as n'); if (r.rows[0].n > 0) console.log(`期限切れの口コミ本文を削除しました：${r.rows[0].n}件`); }
   catch (e) { if (e.code !== '42883') console.error('期限切れの口コミ本文の削除に失敗しました：', e.code || e.message); }   // 42883＝関数なし（古いDB）
 }
+async function purgeExpiredSessions() {   // 期限切れのセッションの削除（読み出し側でも、期限切れは、返さない）
+  try { await pool.query('select m1_session_purge()'); } catch (e) { if (e.code !== '42883' && e.code !== '42P01') console.error('期限切れのセッションの削除に失敗しました：', e.code || e.message); }
+}
 purgeExpiredContent(); setInterval(purgeExpiredContent, 3600 * 1000).unref();
+purgeExpiredSessions(); setInterval(purgeExpiredSessions, 3600 * 1000).unref();
 // AI（既定：local-stub＝外部に接続しない現行の雛形）。AI_PROVIDER=gemini のときだけ、Gemini API を使う（APIキーは、サーバーの環境変数のみ）
 const AI_CFG = loadAiConfig();
 const AI = createProvider(AI_CFG);
@@ -53,7 +67,11 @@ const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ';   // 紛らわしい文字（I L O）
 const newCode = () => LETTERS[crypto.randomInt(LETTERS.length)] + String(crypto.randomInt(1000)).padStart(3, '0');
 const PEND_MS = 12 * 3600 * 1000;
 const pending = new Map();     // pid -> { hash, exp }（URLを開いた状態。コード入力の前。データは返さない）
-const clientIp = (req) => req.socket.remoteAddress || '';
+const clientIp = (req) => { if (TRUST_PROXY) { const xs = String(req.headers['x-forwarded-for'] || '').split(',').map(x => x.trim()).filter(Boolean); if (xs.length) return xs[xs.length - 1]; } return req.socket.remoteAddress || ''; };   // プロキシが追加した末尾（クライアントが、偽って、先頭に足した値は、使わない）
+const ipFails = new Map();   // IP -> [時刻]（ログイン・コードの失敗。総当たりの防止）
+const IP_LIMIT = 20, IP_WINDOW = 600000;
+const ipBlocked = (ip) => { const now = Date.now(), f = (ipFails.get(ip) || []).filter(t => now - t < IP_WINDOW); ipFails.set(ip, f); if (ipFails.size > 5000) for (const [k, v] of ipFails) if (!v.some(t => now - t < IP_WINDOW)) ipFails.delete(k); return f.length >= IP_LIMIT; };
+const ipFail = (ip) => { const f = ipFails.get(ip) || []; f.push(Date.now()); ipFails.set(ip, f); };
 const cookieOf = (req, name) => { const m = new RegExp('(?:^|;\\s*)' + name + '=([A-Za-z0-9_-]+)').exec(req.headers.cookie || ''); return m ? m[1] : null; };
 
 // ---------- 利用者としてのトランザクション ----------
@@ -72,30 +90,41 @@ const q = (c, sql, p = []) => c.query(sql, p).then(r => r.rows);
 const one = (c, sql, p = []) => c.query(sql, p).then(r => r.rows[0]);
 
 // ---------- セッション ----------
-const sessions = new Map();   // token -> { staffId, exp }
+// セッションは、DBに保存（再起動・複数プロセスで、維持）。保存するのは、トークンのSHA-256のみ（db/102_security.sql）
 const fails = new Map();      // login -> [timestamps]
 const SESSION_MS = 8 * 3600 * 1000;
-function newSession(staffId, extra = {}, ms = SESSION_MS) { const t = crypto.randomBytes(32).toString('hex'); sessions.set(t, { staffId, exp: Date.now() + ms, ...extra }); return t; }
+async function newSession(staffId, extra = {}, ms = SESSION_MS) { const t = crypto.randomBytes(32).toString('hex'); await pool.query('select m1_session_create($1, $2, $3, $4, $5::jsonb, $6)', [sha256(t), staffId, extra.kind || 'login', extra.code_id || null, extra.scope ? JSON.stringify(extra.scope) : null, Math.round(ms / 1000)]); return t; }
 const CODE_SESSION_MS = 12 * 3600 * 1000;
-function getSession(req) {
+async function getSession(req) {
   const m = /(?:^|;\s*)m1sid=([a-f0-9]{64})/.exec(req.headers.cookie || ''); if (!m) return null;
-  const s = sessions.get(m[1]); if (!s || s.exp < Date.now()) { sessions.delete(m[1]); return null; }
-  return { token: m[1], ...s };
+  const r = (await pool.query('select * from m1_session_get($1)', [sha256(m[1])])).rows[0]; if (!r) return null;
+  return { token: m[1], staffId: r.staff_id, kind: r.kind === 'code' ? 'code' : undefined, code_id: r.code_id, scope: r.scope, exp: new Date(r.expires_at).getTime() };
 }
 // 運用担当者は、ID・パスワードではログインしない（店舗専用URL＋担当者コードで使う）。試験で、運用担当者のアカウントが必要なときだけ、M1_ALLOW_OPERATOR_LOGIN=1 で許可する
 const ALLOW_OP_LOGIN = process.env.M1_ALLOW_OPERATOR_LOGIN === '1';
 // 【開発用・一時】M1_DEV_NOAUTH=1 で起動したときだけ、パスワードなしでログインできる（画面の確認用）。ローカルDB・127.0.0.1だけで有効。既定は、無効。使い終わったら、この指定なしで起動し直す
 const DEV_NOAUTH = process.env.M1_DEV_NOAUTH === '1' && ['localhost', '127.0.0.1'].includes(DB.host);
 const DEV_ACCOUNTS = ['admin', 'ql1', 'ql2', 'qlb'];   // 架空のアカウント（運用担当者は、ログイン不要の通常利用）
+if (PROD && (process.env.M1_DEV_NOAUTH === '1' || ALLOW_OP_LOGIN)) { console.error('本番モードでは、M1_DEV_NOAUTH・M1_ALLOW_OPERATOR_LOGIN は、使えません（パスワードなしのログイン・運用担当者のID・パスワードのログインを、禁止）'); process.exit(1); }
 if (DEV_NOAUTH) console.log('【注意】M1_DEV_NOAUTH=1：パスワードなしでログインできます（ローカル・開発用。画面の確認が終わったら、この指定なしで起動し直してください）');
-async function login(name, password) {
+// パスワードの方針（変更時）：12文字以上・200文字以下。ログイン名・現在のパスワードと、同じは不可。1種類の文字だけ・同じ文字の繰り返しは不可
+function passwordProblem(p, loginName, cur) {
+  if (p.length < 12) return '新しいパスワードは、12文字以上にしてください';
+  if (p.length > 200) return '新しいパスワードが、長すぎます（200文字まで）';
+  if (p === cur) return '現在のパスワードと、同じです';
+  if (loginName && p.toLowerCase().includes(String(loginName).toLowerCase())) return 'ログイン名を、含めないでください';
+  if (new Set(p).size < 6) return '同じ文字の繰り返しが多すぎます。もう少し、いろいろな文字を使ってください';
+  return null;
+}
+async function login(name, password, ip = '') {
+  if (ipBlocked(ip)) throw httpErr(429, '試行回数が多すぎます。しばらくしてからお試しください');
   const now = Date.now(); const f = (fails.get(name) || []).filter(t => now - t < 600000);
   if (f.length >= 5) throw httpErr(429, '試行回数が多すぎます。しばらくしてからお試しください');
   const r = await one(pool, 'select * from m1_login_lookup($1)', [String(name || '')]);
   let ok = false;
   if (r && r.active) { const h = crypto.scryptSync(String(password || ''), Buffer.from(r.salt, 'hex'), 32); ok = crypto.timingSafeEqual(h, Buffer.from(r.hash, 'hex')); }
   else crypto.scryptSync('x', Buffer.alloc(16), 32);   // 時間をそろえる
-  if (!ok) { f.push(now); fails.set(name, f); throw httpErr(401, 'ログイン名またはパスワードが違います'); }
+  if (!ok) { f.push(now); fails.set(name, f); ipFail(ip); throw httpErr(401, 'ログイン名またはパスワードが違います'); }
   if (r.role === 'operator' && !ALLOW_OP_LOGIN) throw httpErr(403, '運用担当者は、ID・パスワードではログインできません。店舗専用URLと担当者コードで使ってください');   // パスワードの確認後に判定（ログイン名の有無を、漏らさない）
   fails.delete(name);
   return r.staff_id;
@@ -410,9 +439,14 @@ route('POST', '/api/cases/:id/status', async ({ c, params, body }) => { await on
 
 // ---------- HTTP ----------
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
+const SEC_HEADERS = {
+  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
+  'X-Frame-Options': 'DENY', 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Resource-Policy': 'same-origin', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+  ...(PROD ? { 'Strict-Transport-Security': 'max-age=31536000' } : {}),
+};
 function send(res, status, data, headers = {}) {
   const body = typeof data === 'string' || Buffer.isBuffer(data) ? data : JSON.stringify(data);
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', ...headers });
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', ...SEC_HEADERS, ...headers });
   res.end(body);
 }
 async function readBody(req) {
@@ -431,7 +465,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${HOST}`);
   try {
     // DNSリバインディング・外部サイトからの操作の防止：Host と Origin を検査する（このサーバーは、127.0.0.1／localhost からの利用のみ）
-    const okHost = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
+    const okHost = new Set(PROD ? [PUBLIC_HOST] : [`127.0.0.1:${PORT}`, `localhost:${PORT}`, ...(PUBLIC_HOST ? [PUBLIC_HOST] : [])]);
     if (!okHost.has(req.headers.host || '')) throw httpErr(403, '許可されていないホストです');
     if (req.method === 'POST' && req.headers.origin && !okHost.has(new URL(req.headers.origin).host)) throw httpErr(403, '許可されていない送信元です');
     // 通常利用：店舗専用URL。文字列を検証し、Cookieに交換して、文字列のないURLへ移す（URLだけでは、データは返さない）
@@ -441,8 +475,9 @@ const server = http.createServer(async (req, res) => {
       if (!r) { await one(pool, "select m1_record_access(null, null, 'url_rejected')"); return send(res, 404, '<!doctype html><meta charset="utf-8"><title>使えません</title><p>このURLは、使えません。管理者に連絡してください。</p>', { 'Content-Type': 'text/html; charset=utf-8' }); }
       const pid = crypto.randomBytes(24).toString('base64url'); pending.set(pid, { hash: sha256(tm[1]), exp: Date.now() + PEND_MS });
       await one(pool, "select m1_record_access($1, null, 'url_ok')", [r.url_id]);
-      return send(res, 302, '', { Location: '/s/', 'Set-Cookie': `m1p=${pid}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${PEND_MS / 1000}` });
+      return send(res, 302, '', { Location: '/s/', 'Set-Cookie': `m1p=${pid}; HttpOnly; SameSite=Strict${SEC}; Path=/; Max-Age=${PEND_MS / 1000}` });
     }
+    if (url.pathname === '/healthz' && req.method === 'GET') { await one(pool, 'select 1'); return send(res, 200, { ok: true }); }   // 稼働の確認（認証なし。DBへの接続のみ確認。内部の情報は、返さない）
     if (url.pathname === '/oauth/google/callback' && req.method === 'GET') return send(res, 200, fs.readFileSync(path.join(WEB, 'oauth_callback.html')), { 'Content-Type': MIME['.html'] });   // Googleからの戻り先（認可コードは、ページが、アドレスから外して送る）
     if (url.pathname === '/s/' || url.pathname === '/s' || url.pathname === '/admin') return send(res, 200, fs.readFileSync(path.join(WEB, 'index.html')), { 'Content-Type': MIME['.html'] });
     if (!url.pathname.startsWith('/api/')) {   // 静的ファイル（web/ のみ）
@@ -457,16 +492,16 @@ const server = http.createServer(async (req, res) => {
       if (!DEV_NOAUTH) throw httpErr(404, 'not found');
       const b = await readBody(req); if (!DEV_ACCOUNTS.includes(b.login)) throw httpErr(403, 'このアカウントは、パスワードなしでは、ログインできません');
       const r = await one(pool, 'select * from m1_login_lookup($1)', [b.login]); if (!r || !r.active) throw httpErr(401, 'アカウントがありません');
-      const tok = newSession(r.staff_id);
-      return send(res, 200, { ok: true }, { 'Set-Cookie': `m1sid=${tok}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_MS / 1000}` });
+      const tok = await newSession(r.staff_id);
+      return send(res, 200, { ok: true }, { 'Set-Cookie': `m1sid=${tok}; HttpOnly; SameSite=Strict${SEC}; Path=/; Max-Age=${SESSION_MS / 1000}` });
     }
     if (url.pathname === '/api/login' && req.method === 'POST') {
-      const b = await readBody(req); const sid = await login(b.login, b.password); const tok = newSession(sid);
-      return send(res, 200, { ok: true }, { 'Set-Cookie': `m1sid=${tok}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_MS / 1000}` });
+      const b = await readBody(req); const sid = await login(b.login, b.password, clientIp(req)); const tok = await newSession(sid);
+      return send(res, 200, { ok: true }, { 'Set-Cookie': `m1sid=${tok}; HttpOnly; SameSite=Strict${SEC}; Path=/; Max-Age=${SESSION_MS / 1000}` });
     }
     if (url.pathname === '/api/logout' && req.method === 'POST') {
-      const s = getSession(req); if (s) { sessions.delete(s.token); if (s.kind === 'code') await one(pool, "select m1_record_access($1, $2, 'logout')", [s.scope.url_id, s.staffId]); }
-      return send(res, 200, { ok: true }, { 'Set-Cookie': 'm1sid=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0' });
+      const s = await getSession(req); if (s) { await pool.query('select m1_session_delete($1)', [sha256(s.token)]); if (s.kind === 'code') await one(pool, "select m1_record_access($1, $2, 'logout')", [s.scope.url_id, s.staffId]); }
+      return send(res, 200, { ok: true }, { 'Set-Cookie': `m1sid=; HttpOnly; SameSite=Strict${SEC}; Path=/; Max-Age=0` });
     }
     // 通常利用：URLの状態の確認と、担当者コードの入力
     if (url.pathname === '/api/code-state' && req.method === 'GET') {
@@ -474,6 +509,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { pending: !!r });
     }
     if (url.pathname === '/api/code-entry' && req.method === 'POST') {
+      if (PROD && ipBlocked(clientIp(req))) throw httpErr(429, '試行回数が多すぎます。しばらくしてからお試しください');   // 公開（本番）のみ。ローカルは、従来どおり、制限なし（既存の設計：担当者コードは、回数の制限で、ロックしない）
       const pid = cookieOf(req, 'm1p') || ''; const p = pending.get(pid);
       const u = p && p.exp > Date.now() ? await one(pool, 'select * from m1_resolve_url($1)', [p.hash]) : null;
       if (!u) throw httpErr(401, 'このURLは、使えません。管理者に連絡してください');
@@ -481,15 +517,30 @@ const server = http.createServer(async (req, res) => {
       const k = CODE_RE.test(code) ? await one(pool, 'select * from m1_resolve_code($1)', [codeHmac(code)]) : null;
       if (!k) crypto.scryptSync('x', Buffer.alloc(16), 32);   // 時間をそろえる
       const inScope = k ? (await one(pool, 'select m1_staff_in_client($1, $2) as v', [k.staff_id, u.client_id])).v : false;
-      if (!k || !inScope) { await one(pool, 'select m1_record_access($1, $2, $3)', [u.url_id, k ? k.staff_id : null, k ? 'scope_rejected' : 'code_fail']); throw httpErr(401, 'コードが正しくないか、使えません'); }
+      if (!k || !inScope) { if (PROD) ipFail(clientIp(req)); await one(pool, 'select m1_record_access($1, $2, $3)', [u.url_id, k ? k.staff_id : null, k ? 'scope_rejected' : 'code_fail']); throw httpErr(401, 'コードが正しくないか、使えません'); }
       await one(pool, "select m1_record_access($1, $2, 'code_ok')", [u.url_id, k.staff_id]);
-      const tok = newSession(k.staff_id, { kind: 'code', code_id: k.code_id, scope: { url_id: u.url_id, client_id: u.client_id, store_id: u.store_id, store_name: u.store_name } }, CODE_SESSION_MS);
-      return send(res, 200, { ok: true }, { 'Set-Cookie': `m1sid=${tok}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${CODE_SESSION_MS / 1000}` });
+      const tok = await newSession(k.staff_id, { kind: 'code', code_id: k.code_id, scope: { url_id: u.url_id, client_id: u.client_id, store_id: u.store_id, store_name: u.store_name } }, CODE_SESSION_MS);
+      return send(res, 200, { ok: true }, { 'Set-Cookie': `m1sid=${tok}; HttpOnly; SameSite=Strict${SEC}; Path=/; Max-Age=${CODE_SESSION_MS / 1000}` });
     }
-    const s = getSession(req); if (!s) throw httpErr(401, 'ログインしてください');
+    const s = await getSession(req); if (!s) throw httpErr(401, 'ログインしてください');
     if (s.kind === 'code') {   // 毎回の要求で、URL・コード・担当者の有効性を確認する（失効・期限切れ・無効化は、すぐ効く）
       const ok = (await one(pool, 'select m1_session_valid($1, $2, $3) as v', [s.scope.url_id, s.code_id, s.staffId])).v;
-      if (!ok) { sessions.delete(s.token); await one(pool, "select m1_record_access($1, $2, 'session_revoked')", [s.scope.url_id, s.staffId]); throw httpErr(401, 'この端末の利用は終了しました。URLと担当者コードを確認してください'); }
+      if (!ok) { await pool.query('select m1_session_delete($1)', [sha256(s.token)]); await one(pool, "select m1_record_access($1, $2, 'session_revoked')", [s.scope.url_id, s.staffId]); throw httpErr(401, 'この端末の利用は終了しました。URLと担当者コードを確認してください'); }
+    }
+    if (url.pathname === '/api/account/password' && req.method === 'POST') {   // パスワードの変更（ログインした職員。担当者コードでは、不可）
+      if (s.kind === 'code') throw httpErr(403, 'この操作は、ログインした職員のみです');
+      const b = await readBody(req); const cur = String(b.current || ''), next = String(b.next || '');
+      const pwKey = 'pw:' + s.staffId, now = Date.now(), pf = (fails.get(pwKey) || []).filter(t => now - t < 600000);
+      if (pf.length >= 5) throw httpErr(429, '試行回数が多すぎます。しばらくしてからお試しください');
+      const lg = await one(pool, 'select * from m1_login_by_staff($1)', [s.staffId]);
+      let ok = false; if (lg) { const h = crypto.scryptSync(cur, Buffer.from(lg.salt, 'hex'), 32); ok = crypto.timingSafeEqual(h, Buffer.from(lg.hash, 'hex')); } else crypto.scryptSync('x', Buffer.alloc(16), 32);
+      if (!ok) { pf.push(now); fails.set(pwKey, pf); throw httpErr(401, '現在のパスワードが違います'); }
+      const bad = passwordProblem(next, lg.login_name, cur); if (bad) throw httpErr(400, bad);
+      const salt = crypto.randomBytes(16), hash = crypto.scryptSync(next, salt, 32);
+      await one(pool, 'select m1_set_password($1, $2, $3)', [s.staffId, salt.toString('hex'), hash.toString('hex')]);
+      fails.delete(pwKey);
+      await pool.query('select m1_session_delete_staff($1, $2)', [s.staffId, sha256(s.token)]);   // 他の端末のログインは、すべて、無効にする
+      return send(res, 200, { ok: true });
     }
     for (const r of routes) {
       if (r.method !== req.method) continue; const m = r.re.exec(url.pathname); if (!m) continue;

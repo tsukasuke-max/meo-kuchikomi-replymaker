@@ -1,0 +1,22 @@
+// アカウント画面：パスワード変更の画面（jsdom＋起動中のサーバー 既定8787）。実際には、変更しない（開発用アカウントを、変えないため）
+import fs from 'node:fs';
+import { JSDOM } from 'jsdom';
+import { accountsFile } from '../config.mjs';
+const BASE = process.env.M1_BASE || 'http://127.0.0.1:8787';
+const html = fs.readFileSync(new URL('../web/index.html', import.meta.url), 'utf8').replace(/<script[^>]*><\/script>/, '');
+const appjs = fs.readFileSync(new URL('../web/app.js', import.meta.url), 'utf8');
+const PW = JSON.parse(fs.readFileSync(accountsFile(process.env.M1_DB || 'm1_proto'), 'utf8'));
+const results = []; const rec = (n, ok, d = '') => { results.push(ok); console.log((ok ? '合格 ' : '不合格 ') + n + (ok ? '' : ' :: ' + d)); };
+const wait = (ms) => new Promise(r => setTimeout(r, ms));
+const r0 = await fetch(BASE + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-M1': '1' }, body: JSON.stringify({ login: 'ql1', password: PW.ql1 }) });
+const cookie = r0.headers.get('set-cookie').split(';')[0];
+let calls = 0;
+const dom = new JSDOM(html, { url: BASE + '/', runScripts: 'outside-only', pretendToBeVisual: true }); const w = dom.window, d = w.document;
+w.fetch = (u, o = {}) => { if (String(u).includes('/api/account/password')) calls++; return fetch(BASE + u, { ...o, headers: { ...(o.headers || {}), Cookie: cookie } }); };
+w.location.hash = '#/account'; w.eval(appjs); await wait(1500);
+rec('ヘッダーに「パスワード変更」のリンクがある', [...d.querySelectorAll('#who a')].some(a => a.textContent.includes('パスワード変更') && a.getAttribute('href') === '#/account'));
+rec('パスワード変更の画面：3つの入力欄（現在・新・確認）。ブラウザの自動入力に、対応した属性（current-password・new-password）', !!d.querySelector('#pw0[autocomplete="current-password"]') && !!d.querySelector('#pw1[autocomplete="new-password"]') && !!d.querySelector('#pw2[autocomplete="new-password"]') && d.querySelector('#pw1').getAttribute('minlength') === '12');
+d.querySelector('#pw0').value = 'x'; d.querySelector('#pw1').value = 'Abcdefghijk-123456'; d.querySelector('#pw2').value = 'different-password-9';
+d.querySelector('form[data-form=pw-change]').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true })); await wait(500);
+rec('新しいパスワードと確認が違うとき、サーバーに送らず、その場で知らせる', calls === 0 && /一致しません/.test(d.body.textContent));
+const ng = results.filter(x => !x).length; console.log(`アカウント画面：合格 ${results.length - ng}／不合格 ${ng}`); process.exit(ng ? 1 : 0);

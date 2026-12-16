@@ -69,7 +69,7 @@ function nav() {
   const cur = { reply: 'home', reviews: 'home', new: 'home', review: 'home', store: 'settings' }[raw] ?? raw;   // 初期リリースの5画面（品質測定・盲検は、画面の導線から外した。URLでは開ける）
   const items = [['home', 'ホーム'], ['qc', '品質確認'], ['learning', '店舗学習'], ['settings', '店舗情報'], ...(can('view_gbp') && me.gbp_configured ? [['gbp', 'Google連携']] : []), ...(me.role === 'admin' ? [['admin', '顧客・店舗']] : [])];
   n.innerHTML = items.map(([k, l]) => `<a href="#/${k}" class="${cur === k ? 'on' : ''}" ${cur === k ? 'aria-current="page"' : ''}>${ico(k)}<span>${l}</span></a>`).join('');
-  who.innerHTML = `<span class="who-name" title="${esc(ROLE[me.role])}">${esc(me.name)}</span><button class="sec" data-act="logout">ログアウト</button>`;
+  who.innerHTML = `<span class="who-name" title="${esc(ROLE[me.role])}">${esc(me.name)}</span><a class="btn sec" href="#/account">パスワード変更</a><button class="sec" data-act="logout">ログアウト</button>`;
 }
 let lastView = '', forceTop = false;   // 同じ画面の再描画（案のタブの切り替えなど）では、スクロール位置を保つ
 async function render() {
@@ -83,7 +83,7 @@ async function render() {
     if (!me) { main.innerHTML = MODE === 'code' ? await codeView() : loginView(await fetch('/api/dev-state').then(r => r.json()).catch(() => ({}))); nav(); return; }
     if (parts[0] === 'login') { location.hash = '#/home'; return; }
     nav();
-    const pages = MODE === 'code' ? { home: opHome, reply: opHome, reviews: opHome, new: opHome, review } : { home, reply, reviews: reply, new: reply, review, qc, learning, settings, store: settings, gbp: gbpPage, admin: adminPage };
+    const pages = MODE === 'code' ? { home: opHome, reply: opHome, reviews: opHome, new: opHome, review } : { home, reply, reviews: reply, new: reply, review, qc, learning, settings, store: settings, gbp: gbpPage, account: accountPage, admin: adminPage };
     if (MODE === 'code' && !pages[parts[0]]) { location.hash = '#/home'; return; }
     if (!same) main.innerHTML = '<p class="sub">読み込み中…</p>';   // 同じ画面では、表示を消さない（ページが縮んで、上へ飛ぶため）
     main.innerHTML = iconize(await (pages[parts[0]] || home)(parts[1]));
@@ -530,6 +530,14 @@ function gbpCard(d, isNormal) {
     ${cause}${viol}${why ? `<p class="sub">${esc(why)}</p>` : ''}
     <div class="row">${canPost ? `<button data-act="gbp-post-open" data-rid="${id}">Googleへ投稿…</button>` : ''}${p && p.send_state === 'queued' && can('post_gbp') ? ` <button class="sec" data-act="gbp-post-cancel" data-id="${p.id}">投稿を取り消す</button>` : ''}</div>${confirm}</div>`;
 }
+async function accountPage() {
+  return `<h1>パスワードの変更</h1><div class="card"><form data-form="pw-change" autocomplete="off">
+    <p class="sub">12文字以上。ログイン名を含めないでください。変更すると、他の端末のログインは、すべて、無効になります。</p>
+    <label for="pw0">現在のパスワード</label><input type="password" id="pw0" autocomplete="current-password" required>
+    <label for="pw1">新しいパスワード（12文字以上）</label><input type="password" id="pw1" autocomplete="new-password" minlength="12" maxlength="200" required>
+    <label for="pw2">新しいパスワード（確認）</label><input type="password" id="pw2" autocomplete="new-password" minlength="12" maxlength="200" required>
+    <p><button type="submit">パスワードを変更する</button></p></form></div>`;
+}
 async function gbpPage() {
   if (!can('view_gbp')) return '<h1>Google連携</h1><p class="sub">この画面は、統括管理者・品質責任者のみです。</p>';
   const o = await api('/api/admin/gbp'), manage = can('manage_gbp');
@@ -595,6 +603,7 @@ document.addEventListener('submit', async (ev) => {
   const f = ev.target.dataset.form; if (!f) return; ev.preventDefault();
   if (f === 'code-entry') { try { await api('/api/code-entry', 'POST', { code: $('#cd').value }); me = null; location.hash = '#/home'; await render(); } catch (e) { toast(e.message); } }
   if (f === 'login') { try { await api('/api/login', 'POST', { login: $('#lg').value, password: $('#pw').value }); me = null; location.hash = '#/home'; await render(); } catch (e) { toast(e.message); } }
+  if (f === 'pw-change') { const n = $('#pw1').value; if (n !== $('#pw2').value) return toast('新しいパスワードが、一致しません'); try { await api('/api/account/password', 'POST', { current: $('#pw0').value, next: n }); toast('パスワードを変更しました。他の端末のログインは、無効になりました', 'okm'); $('#pw0').value = $('#pw1').value = $('#pw2').value = ''; } catch (e) { toast(e.message); } return; }
   if (f === 'new-review') run(async () => { const r = await api('/api/reviews', 'POST', { store_id: $('#ns').value, star: Number($('#nst').value), body: $('#nro').checked ? '' : $('#nb').value, rating_only: $('#nro').checked }); location.hash = '#/review/' + r.id; toast(r.generated ? '登録しました。返信案ができました' : '登録しました。重大案件・事実確認の可能性があるため、保留になりました（品質責任者が確認します）', r.generated ? 'okm' : 'err'); });
 });
 document.addEventListener('change', (ev) => {
