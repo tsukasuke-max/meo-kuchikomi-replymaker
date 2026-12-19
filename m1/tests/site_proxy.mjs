@@ -1,4 +1,4 @@
-// 静的サイト（site/）：PHPの中継（api/gemini.php）の安全性と、ブラウザ側の返信生成（js/real_generate.mjs）の通し。
+// 静的サイト（site/）：PHPの中継（api/gemini.php）の安全性と、ブラウザ側の返信生成（js/real_generate.js）の通し。
 //   外部のGemini・課金は、使わない（モックのGeminiサーバー）。PHP（php -S）が必要。Basic認証そのものは、Webサーバー（Apache）の役割のため、ここでは、利用者名の確認だけを試す
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -77,7 +77,7 @@ try {
   reset();
   globalThis.window = {};
   const realFetch = globalThis.fetch; globalThis.fetch = (u, o = {}) => realFetch(/^https?:/.test(String(u)) ? u : `${BASE}/${u}`, { ...o, headers: { ...(o.headers || {}), Authorization: AUTH } });
-  const mod = await import(pathToFileURL(path.join(M1, 'site/js/real_generate.mjs')).href);
+  const mod = await import(pathToFileURL(path.join(M1, 'site/js/real_generate.js')).href);
   const store = { name: '架空カフェ', kwArea: ['渋谷', '渋谷駅'], kwMeo: ['ランチ', 'パスタ'], intro: '渋谷の小さなカフェ。', sign: 'またのご来店をお待ちしております。' };
   const gen = (review, rating = 5, extra = {}) => window.generateReplies({ store, review, rating, mood: 'polite', maxLen: 500, useKw: true, ...extra });
   const r1 = await gen('ランチのパスタがとても美味しかったです。スタッフの方も親切でした。');

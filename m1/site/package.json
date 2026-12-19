@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Xserverには、アップロードしない。Nodeでの試験が、js/*.js を、ES モジュールとして、読むための指定"
+}

@@ -22,16 +22,18 @@ function put(file, content) {
 }
 // ① ブラウザで使う、M1のモジュール（そのまま、コピー）
 const COPY = ['analysis_v2.mjs', 'generator_v2.mjs', 'quality_check.mjs', 'rating_only.mjs', 'ai/gemini_client.mjs', 'ai/providers.mjs', 'ai/schemas.mjs', 'ai/prompts.mjs', 'ai/pipeline.mjs', 'ai/usage.mjs'];
-for (const f of COPY) put(`js/m1/${f}`, fs.readFileSync(path.join(M1, 'server', f)));
+// サーバー（Xserver）が、.mjs を、500にするため、サイトでは、拡張子を .js にする（import の指定も、書き換える）
+const toJs = (code) => code.replace(/(from\s+'[^']+)\.mjs'/g, "$1.js'").replace(/(import\('[^']+)\.mjs'\)/g, "$1.js')");
+for (const f of COPY) put('js/m1/' + f.replace(/\.mjs$/, '.js'), Buffer.from(toJs(fs.readFileSync(path.join(M1, 'server', f), 'utf8')), 'utf8'));
 // ② DBの保留規則
 const c = new pg.Client({ host: 'localhost', options: '-c lc_messages=C', port: PG_PORT, user: 'postgres', password: readSecret(PGPASS_FILE), database: process.env.M1_DB || 'm1_proto' }); await c.connect();
 const sev = (await c.query('select code, keyword from severe_rules order by code, keyword')).rows, fw = (await c.query('select keyword from fact_check_words order by keyword')).rows.map(r => r.keyword); await c.end();
-put('js/m1/rules_data.mjs', `// 自動生成（scripts/build_site.mjs）。DBの保留規則（重大案件の語・事実確認の語）。手で、直さない。\nexport const SEVERE_RULES = ${JSON.stringify(sev)};\nexport const FACT_CHECK_WORDS = ${JSON.stringify(fw)};\n`);
+put('js/m1/rules_data.js', `// 自動生成（scripts/build_site.mjs）。DBの保留規則（重大案件の語・事実確認の語）。手で、直さない。\nexport const SEVERE_RULES = ${JSON.stringify(sev)};\nexport const FACT_CHECK_WORDS = ${JSON.stringify(fw)};\n`);
 // ③ モデル・指示・形
 const cfg = loadAiConfig({ AI_PROVIDER: 'gemini', GEMINI_API_KEY: 'build-only' }, loadPricing());
 const pt = cfg.gemini.perTask;
 const tasks = Object.fromEntries([['analyze', SYSTEM_ANALYZE, ANALYSIS_SCHEMA], ['plan', SYSTEM_PLAN, PLAN_SCHEMA], ['generate', SYSTEM_GENERATE, REPLIES_SCHEMA]].map(([t, sys, sc]) => [t, { system: sys, schema: stripUnenforced(sc), model: pt[t].model, thinking_level: pt[t].thinkingLevel, max_output_tokens: pt[t].maxOutputTokens }]));
 put('api/tasks.json', JSON.stringify({ _note: '自動生成（scripts/build_site.mjs）。手で、直さない。AIへの指示・出力の形・モデルは、サーバー側で固定する（ブラウザからは、変えられない）', base_url: cfg.gemini.baseUrl, tasks }, null, 1));
-put('js/m1/models.mjs', `// 自動生成（scripts/build_site.mjs）。画面の表示用（モデル名）。\nexport const MODELS = ${JSON.stringify(Object.fromEntries(Object.entries(pt).map(([t, v]) => [t, v.model])))};\nexport const SYSTEM_TEXTS = ${JSON.stringify({ analyze: SYSTEM_ANALYZE, plan: SYSTEM_PLAN, generate: SYSTEM_GENERATE })};\n`);
+put('js/m1/models.js', `// 自動生成（scripts/build_site.mjs）。画面の表示用（モデル名）。\nexport const MODELS = ${JSON.stringify(Object.fromEntries(Object.entries(pt).map(([t, v]) => [t, v.model])))};\nexport const SYSTEM_TEXTS = ${JSON.stringify({ analyze: SYSTEM_ANALYZE, plan: SYSTEM_PLAN, generate: SYSTEM_GENERATE })};\n`);
 if (CHECK) { if (stale.length) { console.error('サイトの生成物が、古くなっています：' + stale.join(', ') + '\n  node scripts/build_site.mjs を実行してください'); process.exit(1); } console.log('サイトの生成物は、最新です'); }
 else console.log('サイトの生成物を、更新しました（' + COPY.length + ' モジュール＋規則＋設定）');

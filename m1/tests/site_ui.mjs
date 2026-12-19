@@ -6,7 +6,7 @@ const appjs0 = fs.readFileSync(new URL('../site/js/app.js', import.meta.url), 'u
 const appjs = syncjs + '\n' + appjs0;   // 同期（sync.js）を、先に、読み込む（index.html と、同じ順）
 const results = []; const rec = (n, ok, d = '') => { results.push(ok); console.log((ok ? '合格 ' : '不合格 ') + n + (ok ? '' : ' :: ' + String(d).slice(0, 300))); };
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
-rec('index.html：旧い生成器（generator.js）を、読み込まない。本物の生成（real_generate.mjs）を、読み込む', /real_generate\.mjs/.test(fs.readFileSync(new URL('../site/index.html', import.meta.url), 'utf8')) && !/generator\.js/.test(fs.readFileSync(new URL('../site/index.html', import.meta.url), 'utf8')));
+rec('index.html：旧い生成器（generator.js）を、読み込まない。本物の生成（real_generate.js）を、読み込む', /real_generate\.js/.test(fs.readFileSync(new URL('../site/index.html', import.meta.url), 'utf8')) && !/generator\.js/.test(fs.readFileSync(new URL('../site/index.html', import.meta.url), 'utf8')));
 const dom = new JSDOM(html, { url: 'https://example.invalid/', runScripts: 'outside-only', pretendToBeVisual: true }); const w = dom.window, d = w.document;
 let mode = 'ok';
 w.generateReplies = async () => {

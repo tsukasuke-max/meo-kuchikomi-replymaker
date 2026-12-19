@@ -1,14 +1,14 @@
 // 返信の生成（本物）：M1の返信生成（口コミ分析 → 保留の判定 → 返信方針 → 返信文の生成 → 独立した品質検査）を、ブラウザで、動かす。
 //   AIの呼び出しは、サーバーの中継（api/gemini.php）を通す（APIキーは、ブラウザに、出ない。AIへの指示・形・モデルは、サーバー側で、固定）。
-//   M1のモジュールは、js/m1/ に、そのまま、コピーしたもの（scripts/build_site.mjs で、生成）。
+//   M1のモジュールは、js/m1/ に、そのまま、コピーしたもの（scripts/build_site.mjs で、生成。サーバー（Xserver）が、.mjs を、500にするため、拡張子は .js）。
 //   守ること：重大案件・事実確認の語（DBの規則と同じ）を含む口コミは、AIを呼ばず、保留（返信案を作らない）。AIが重大・事実確認と判断したときも、保留。品質検査に通らないときは、1回、作り直し、それでも通らなければ、人の対応。
-import { analyzeReviewV2 } from './m1/analysis_v2.mjs';
-import { createGeminiClient } from './m1/ai/gemini_client.mjs';
-import { createGeminiProvider } from './m1/ai/providers.mjs';
-import { runReplyPipeline } from './m1/ai/pipeline.mjs';
-import { createUsageRecorder } from './m1/ai/usage.mjs';
-import { SEVERE_RULES, FACT_CHECK_WORDS } from './m1/rules_data.mjs';
-import { MODELS, SYSTEM_TEXTS } from './m1/models.mjs';
+import { analyzeReviewV2 } from './m1/analysis_v2.js';
+import { createGeminiClient } from './m1/ai/gemini_client.js';
+import { createGeminiProvider } from './m1/ai/providers.js';
+import { runReplyPipeline } from './m1/ai/pipeline.js';
+import { createUsageRecorder } from './m1/ai/usage.js';
+import { SEVERE_RULES, FACT_CHECK_WORDS } from './m1/rules_data.js';
+import { MODELS, SYSTEM_TEXTS } from './m1/models.js';
 
 const API = 'api/gemini.php';
 const taskOf = (system) => Object.keys(SYSTEM_TEXTS).find(t => SYSTEM_TEXTS[t] === system) || null;
