@@ -2,7 +2,8 @@
 import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
 const html = fs.readFileSync(new URL('../site/index.html', import.meta.url), 'utf8').replace(/<script[^>]*><\/script>/g, '');
-const appjs = fs.readFileSync(new URL('../site/js/app.js', import.meta.url), 'utf8');
+const appjs0 = fs.readFileSync(new URL('../site/js/app.js', import.meta.url), 'utf8'), syncjs = fs.readFileSync(new URL('../site/js/sync.js', import.meta.url), 'utf8');
+const appjs = syncjs + '\n' + appjs0;   // 同期（sync.js）を、先に、読み込む（index.html と、同じ順）
 const results = []; const rec = (n, ok, d = '') => { results.push(ok); console.log((ok ? '合格 ' : '不合格 ') + n + (ok ? '' : ' :: ' + String(d).slice(0, 300))); };
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
 rec('index.html：旧い生成器（generator.js）を、読み込まない。本物の生成（real_generate.mjs）を、読み込む', /real_generate\.mjs/.test(fs.readFileSync(new URL('../site/index.html', import.meta.url), 'utf8')) && !/generator\.js/.test(fs.readFileSync(new URL('../site/index.html', import.meta.url), 'utf8')));
@@ -45,5 +46,26 @@ rec('エラー：分かりやすい文言が、通知される（「失敗しま
   rec('保存される形式：kwArea・kwMeo。旧い項目（area・kw・len）は、残らない', Array.isArray(saved.kwArea) && Array.isArray(saved.kwMeo) && !('area' in saved) && !('kw' in saved) && !('len' in saved), JSON.stringify(Object.keys(saved)));
   w2.location.hash = '#/reply'; w2.dispatchEvent(new w2.HashChangeEvent('hashchange')); await wait(700);
   rec('返信の作成画面：「返信の長さ：最大500文字」と表示。長さの選択は、ない。キーワードの表示に、地域・MEOが、含まれる', /最大500文字/.test(d2.body.textContent) && !d2.querySelector('[data-action=len]') && /新宿/.test(d2.body.textContent) && /ディナー/.test(d2.body.textContent));
+}
+
+// ---- 同期の画面：変更が、サーバーへ、送られる。他の端末の変更が、画面に、反映される ----
+{
+  let server = { rev: 0, state: null }; const posts = [];
+  const dom3 = new JSDOM(html, { url: 'https://example.invalid/', runScripts: 'outside-only', pretendToBeVisual: true }); const w3 = dom3.window, d3 = w3.document;
+  w3.fetch = async (u, o = {}) => {
+    if (o.method === 'POST') { const b = JSON.parse(o.body); posts.push(b); if (b.base_rev !== server.rev) return { status: 409, json: async () => ({ rev: server.rev, state: server.state }) }; server = { rev: server.rev + 1, state: b.state }; return { status: 200, json: async () => ({ rev: server.rev }) }; }
+    return { status: 200, json: async () => JSON.parse(JSON.stringify(server)) };
+  };
+  w3.generateReplies = async () => []; w3.location.hash = '#/settings'; w3.eval(appjs); await wait(900);
+  rec('起動時：サーバーが、空なら、この端末の内容を、送る。状態が「同期済み」と表示される', posts.length >= 1 && /同期済み/.test(d3.querySelector('#sync-status')?.textContent || ''), JSON.stringify([posts.length, d3.querySelector('#sync-status')?.textContent]));
+  const n0 = posts.length;
+  const inp = d3.querySelector('#f-name'); inp.value = 'すしかんた'; inp.dispatchEvent(new w3.Event('input', { bubbles: true })); await wait(1500);
+  rec('店舗名を、変更すると、約1秒で、サーバーに、送られる（即時反映）。送られた店舗に、更新時刻が付く', posts.length > n0 && server.state.stores.some(x => x.name === 'すしかんた' && x.updatedAt > 0), JSON.stringify(server.state && server.state.stores.map(x => [x.name, x.updatedAt])));
+  // 他の端末の変更（サーバー側を、書き換える）
+  const st = JSON.parse(JSON.stringify(server.state)); st.stores[0].name = 'スマホで直した名前'; st.stores[0].updatedAt = Date.now() + 5000; st.stores[0].h = 'x'; server = { rev: server.rev + 1, state: st };
+  d3.activeElement && d3.activeElement.blur && d3.activeElement.blur();
+  await w3.M1Sync.sync(); await wait(400);
+  rec('他の端末の変更が、画面に、反映される（取り込み後、画面を、描き直す）。「他の端末の変更を、反映しました」と、通知される', /スマホで直した名前/.test(d3.body.textContent) && /他の端末の変更を、反映しました/.test(d3.querySelector('#toast')?.textContent || d3.body.textContent), d3.querySelector('#toast')?.textContent);
+  rec('サーバーに、つながらないとき：この端末で、そのまま、使える。状態に、案内が、出る', await (async () => { w3.fetch = async () => { throw new Error('offline'); }; await w3.M1Sync.sync(); await wait(100); return /同期できませんでした|オフライン/.test(d3.querySelector('#sync-status')?.textContent || ''); })());
 }
 const ng = results.filter(x => !x).length; console.log(`静的サイトの画面：合格 ${results.length - ng}／不合格 ${ng}`); process.exit(ng ? 1 : 0);

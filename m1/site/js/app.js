@@ -36,12 +36,12 @@
 
   /* ---------- state (localStorage) ---------- */
   const KEY = 'meo-reply-maker.v1';
-  const newStore = (o = {}) => ({ id: uid(), name: '', cat: '飲食店', intro: '', kwArea: [], kwMeo: [], sign: '', mood: 0, ...o });
+  const newStore = (o = {}) => ({ id: uid(), name: '', cat: '飲食店', intro: '', kwArea: [], kwMeo: [], sign: '', mood: 0, createdAt: Date.now(), ...o });
   // 旧い形式（地域名・キーワード・長さ）の保存データを、新しい形式（地域キーワード・MEOキーワード）へ、移す
   function migrateStore(x) { if (!Array.isArray(x.kwArea)) x.kwArea = x.area ? [x.area] : []; if (!Array.isArray(x.kwMeo)) x.kwMeo = Array.isArray(x.kw) ? x.kw : []; delete x.area; delete x.kw; delete x.len; }
   function seed() {
-    const s = newStore({ id: 's1', name: '駅前ビストロ', kwArea: ['渋谷'], kwMeo: ['ランチ', 'パスタ', '個室'], intro: '渋谷駅から徒歩3分。旬の食材を使ったランチと、個室でゆっくり楽しめるディナーが自慢のビストロです。', sign: '駅前ビストロ スタッフ一同' });
-    return { user: null, currentStoreId: 's1', stores: [s], history: [] };
+    const s = newStore({ id: 's1', createdAt: 0, name: '駅前ビストロ', kwArea: ['渋谷'], kwMeo: ['ランチ', 'パスタ', '個室'], intro: '渋谷駅から徒歩3分。旬の食材を使ったランチと、個室でゆっくり楽しめるディナーが自慢のビストロです。', sign: '駅前ビストロ スタッフ一同' });
+    return { user: null, currentStoreId: 's1', stores: [s], history: [], deleted: {}, histDeleted: {} };
   }
   function load() {
     try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.stores) && s.stores.length) { s.stores.forEach(migrateStore); return s; } } catch (e) { /* ignore */ }
@@ -49,7 +49,12 @@
   }
   let state = load();
   if (!state.user) { state.user = { email: 'アクセス制限（ID・パスワード）で、ログイン済み' }; }   // 利用者の確認は、サーバーのアクセス制限（Basic認証）で行う。この画面の、仮のログインは、使わない
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* storage full or blocked */ } };
+  { const seedKey = window.M1Sync.storeKey(seed().stores[0]); for (const s of state.stores) { if (s.createdAt === undefined) s.createdAt = 0; if (s.h === undefined) { const k = window.M1Sync.storeKey(s); s.h = k; s.updatedAt = k === seedKey ? 0 : Date.now(); } } }   // 同期の導入前のデータ：サンプルのままの店舗は、更新時刻0（どの端末でも、同じ）。手を入れた店舗は、今の時刻（古いサンプルで、上書きされない）
+  if (!state.deleted || Array.isArray(state.deleted)) state.deleted = {};
+  if (!state.histDeleted || Array.isArray(state.histDeleted)) state.histDeleted = {};
+  const saveLocal = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* storage full or blocked */ } };
+  // 変更を保存：この端末に保存し、変わった店舗に、更新時刻を付け、サーバーへ送る（他の端末に、すぐ、反映される）
+  const save = () => { window.M1Sync.touch(state); saveLocal(); window.M1Sync.schedule(); };
   const curStore = () => state.stores.find((s) => s.id === state.currentStoreId) || state.stores[0];
 
   // 画面だけの一時状態
@@ -119,7 +124,7 @@
       <aside class="sidebar">
         <a class="brand" href="#/reply">${LOGO}<span>口コミ返信メーカー</span></a>
         <nav class="nav" aria-label="メインメニュー">${link('reply', 'msg', '返信をつくる')}${link('history', 'clock', '履歴')}${link('settings', 'sliders', '店舗設定')}</nav>
-        <div class="side-foot"><span class="muted small">アクセス制限で保護されています</span></div>
+        <div class="side-foot"><span class="muted small">アクセス制限で保護されています</span><br><span class="muted small" id="sync-status" role="status" aria-live="polite">${syncText(window.M1Sync.status())}</span></div>
       </aside>
       <div class="content">
         <div class="topbar">
@@ -453,15 +458,15 @@
         ui.results = null; ui.status = 'idle'; save(); go('reply'); break;
       }
       case 'hdel': {
-        const idx = state.history.findIndex((x) => x.id === t.dataset.id); const [removed] = state.history.splice(idx, 1); save(); historyRows();
-        toast('履歴を削除しました。', { label: '元に戻す', fn: () => { state.history.splice(idx, 0, removed); save(); historyRows(); } }); break;
+        const idx = state.history.findIndex((x) => x.id === t.dataset.id); const [removed] = state.history.splice(idx, 1); state.histDeleted[removed.id] = Date.now(); save(); historyRows();
+        toast('履歴を削除しました。', { label: '元に戻す', fn: () => { state.history.splice(idx, 0, removed); delete state.histDeleted[removed.id]; save(); historyRows(); } }); break;
       }
       case 'sel-store': ui.sel = t.dataset.id; storeTabs(); storeForm(); break;
       case 'add-store': { const s = newStore(); state.stores.push(s); ui.sel = s.id; save(); storeTabs(); storeForm(); $('#f-name').focus(); break; }
       case 'del-store': {
         const s = state.stores.find((x) => x.id === ui.sel);
         if (await confirmDialog(`「${s.name || '新しい店舗'}」を削除しますか？`, 'この店舗の設定が削除されます。履歴は残ります。', '削除する')) {
-          state.stores = state.stores.filter((x) => x.id !== s.id);
+          state.stores = state.stores.filter((x) => x.id !== s.id); state.deleted[s.id] = Date.now();
           if (state.currentStoreId === s.id) { state.currentStoreId = state.stores[0].id; resetDraft(true); }
           ui.sel = state.currentStoreId; save(); render(false); toast('店舗を削除しました。');
         } break;
@@ -496,6 +501,21 @@
     if (e.key === 'Enter' && /^kw-new-(area|meo)$/.test(e.target.id)) { e.preventDefault(); addKw(e.target.id.slice(7)); }
     if (e.key === 'Escape' && ui.menu) { ui.menu = false; refreshSwitcher(); $('.switcher-btn').focus(); }
   });
+
+  /* ---------- 端末間の同期 ---------- */
+  const SYNC_TEXT = { '': '', syncing: '同期中…', synced: '同期済み（他の端末にも、反映されます）', offline: 'オフライン（この端末だけに、保存。つながると、同期）', error: '同期できませんでした（この端末には、保存済み。自動で、再試行します）', auth: '同期できません（ログインが、必要です）', toolarge: '保存の上限を、超えました（履歴を、減らしてください）' };
+  function syncText(s) { return SYNC_TEXT[s] ?? ''; }
+  let pendingRender = false;
+  const typing = () => { const a = document.activeElement; return !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName); };
+  document.addEventListener('focusout', () => { setTimeout(() => { if (pendingRender && !typing()) { pendingRender = false; render(false); } }, 50); });
+  function applyRemote(m) {   // 他の端末の変更を、この端末に、反映
+    state.stores = m.stores.length ? m.stores : state.stores; state.history = m.history; state.deleted = m.deleted; state.histDeleted = m.histDeleted;
+    if (!state.stores.some((x) => x.id === state.currentStoreId)) state.currentStoreId = state.stores[0].id;
+    if (!state.stores.some((x) => x.id === ui.sel)) ui.sel = state.currentStoreId;
+    saveLocal();
+  }
+  function afterRemote() { if (typing()) pendingRender = true; else render(false); toast('他の端末の変更を、反映しました。'); }
+  window.M1Sync.start({ get: () => state, set: applyRemote, onRemote: afterRemote, onStatus: (s) => { const el = $('#sync-status'); if (el) el.textContent = syncText(s); } });
 
   /* ---------- start ---------- */
   if (!location.hash) location.hash = state.user ? '#/reply' : '#/login';
