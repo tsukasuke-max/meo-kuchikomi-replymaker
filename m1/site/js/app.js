@@ -275,7 +275,7 @@
       ui.resultMeta = { mood: d.mood, kwApplied: d.useKw && d.rating >= 4 && !!(store.kwArea[0] || store.kwMeo[0]), rating: d.rating, review: d.review, storeId: store.id };
     } catch (e) {
       if (e && e.held) { ui.status = 'held'; ui.hold = e.held; }
-      else { ui.status = 'idle'; toast((e && e.userMessage) || '返信案を作成できませんでした。もう一度お試しください。'); }
+      else { ui.status = 'idle'; if (!(e && e.userMessage)) console.error('返信の作成で、予期しないエラー：', e); toast((e && e.userMessage) || ('返信案を作成できませんでした（原因：' + String((e && (e.name + '：' + e.message)) || '不明').slice(0, 140) + '）。もう一度お試しください。')); }
     }
     btn.disabled = false; btn.innerHTML = icon('spark') + '返信を3件つくる';
     refreshResults();
