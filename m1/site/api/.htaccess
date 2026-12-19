@@ -1,9 +1,13 @@
+# 認証（親フォルダのBasic認証を、この中でも、必ず、要求する）
+Require valid-user
+
 # 外から、直接、読ませない（秘密・設定・記録）
 <FilesMatch "^(secrets\.php|secrets\.sample\.php|tasks\.json|\.htaccess)$">
   Require all denied
 </FilesMatch>
-# API は、POST のみ・JSON のみ
+# API は、POST のみ（認証を、この中でも、明示する：Files の中で、認証の指定がないと、Apacheが、認証を、求めない場合がある）
 <Files "gemini.php">
+  Require valid-user
   <LimitExcept POST>
     Require all denied
   </LimitExcept>

@@ -31,9 +31,9 @@ $host = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
 foreach (['HTTP_ORIGIN', 'HTTP_REFERER'] as $h) {
     if (!empty($_SERVER[$h])) { $oh = strtolower((string)parse_url((string)$_SERVER[$h], PHP_URL_HOST)); $op = parse_url((string)$_SERVER[$h], PHP_URL_PORT); $o = $oh . ($op ? ':' . $op : ''); if ($o !== $host && $oh !== preg_replace('/:\d+$/', '', $host)) fail(403, 'forbidden', '許可されていない送信元です'); }
 }
-// 認証済みの利用者（Basic認証）。ない場合は、拒否（Basic認証の設定ミスで、公開されるのを防ぐ）。環境により、利用者名が、渡らないときは、secrets.php で 'require_user' => false にする（その場合は、Basic認証が、必須）
+// 認証済みの利用者（Apacheが、Basic認証に成功したときに、渡す利用者名）。ない場合は、拒否（Basic認証の設定ミスで、公開されるのを防ぐ）。
+//   ※ Authorization ヘッダーが、付いているだけでは、認証済みと、みなさない（Apacheが、検証したとは、限らないため）。環境により、利用者名が、渡らないときは、secrets.php で 'require_user' => false にする（その場合は、Apacheの認証が、必須。.htaccess で、確認すること）
 $user = (string)($_SERVER['REMOTE_USER'] ?? $_SERVER['REDIRECT_REMOTE_USER'] ?? $_SERVER['PHP_AUTH_USER'] ?? '');
-if ($user === '' && !empty($_SERVER['HTTP_AUTHORIZATION'])) $user = 'basic-user';
 if (($cfg['require_user'] ?? true) && $user === '') fail(401, 'unauthorized', '認証が必要です');
 $user = preg_replace('/[^A-Za-z0-9_.@-]/', '_', substr($user, 0, 60)) ?: 'anonymous';
 
