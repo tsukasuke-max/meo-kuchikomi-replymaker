@@ -7,12 +7,17 @@
   "scripts": {
     "start": "node server/server.mjs",
     "seed": "node scripts/seed.mjs",
-    "e2e": "node tests/e2e.mjs"
+    "e2e": "node tests/e2e.mjs",
+    "site:build": "node scripts/build_site.mjs",
+    "site:deploy": "node scripts/deploy_site.mjs",
+    "site:deploy:go": "node scripts/deploy_site.mjs --go"
   },
   "dependencies": {
+    "basic-ftp": "^6.2.6",
     "pg": "^8.13.0"
   },
   "devDependencies": {
+    "ftp-srv": "^4.6.3",
     "jsdom": "^31.3.0"
   }
 }
