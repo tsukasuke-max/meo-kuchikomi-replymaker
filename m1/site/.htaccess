@@ -1,0 +1,14 @@
+# 口コミ返信サイト（Xserver レンタルサーバー）。Basic認証は、サーバーパネルの「アクセス制限」で、設定する（このファイルには、書かない）
+DirectoryIndex index.html
+# ES モジュール（.mjs）を、JavaScript として、配信する（これがないと、ブラウザが、読み込みを、拒否する）
+AddType text/javascript .mjs .js
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "DENY"
+  Header always set Referrer-Policy "no-referrer"
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+  Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
+  Header always set Strict-Transport-Security "max-age=31536000"
+</IfModule>
+# ディレクトリの一覧を、表示しない
+Options -Indexes

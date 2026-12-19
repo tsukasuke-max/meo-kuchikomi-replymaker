@@ -1,0 +1,65 @@
+// 返信の生成（本物）：M1の返信生成（口コミ分析 → 保留の判定 → 返信方針 → 返信文の生成 → 独立した品質検査）を、ブラウザで、動かす。
+//   AIの呼び出しは、サーバーの中継（api/gemini.php）を通す（APIキーは、ブラウザに、出ない。AIへの指示・形・モデルは、サーバー側で、固定）。
+//   M1のモジュールは、js/m1/ に、そのまま、コピーしたもの（scripts/build_site.mjs で、生成）。
+//   守ること：重大案件・事実確認の語（DBの規則と同じ）を含む口コミは、AIを呼ばず、保留（返信案を作らない）。AIが重大・事実確認と判断したときも、保留。品質検査に通らないときは、1回、作り直し、それでも通らなければ、人の対応。
+import { analyzeReviewV2 } from './m1/analysis_v2.mjs';
+import { createGeminiClient } from './m1/ai/gemini_client.mjs';
+import { createGeminiProvider } from './m1/ai/providers.mjs';
+import { runReplyPipeline } from './m1/ai/pipeline.mjs';
+import { createUsageRecorder } from './m1/ai/usage.mjs';
+import { SEVERE_RULES, FACT_CHECK_WORDS } from './m1/rules_data.mjs';
+import { MODELS, SYSTEM_TEXTS } from './m1/models.mjs';
+
+const API = 'api/gemini.php';
+const taskOf = (system) => Object.keys(SYSTEM_TEXTS).find(t => SYSTEM_TEXTS[t] === system) || null;
+// Geminiへの要求を、中継の形（task＋input）に、置き換える。指示・形・モデルは、ここでは、送らない
+async function proxyFetch(_url, init) {
+  const b = JSON.parse(init.body); const task = taskOf(b.system_instruction);
+  if (!task) throw new Error('未知の処理です');
+  return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ task, input: b.input }), signal: init.signal, credentials: 'same-origin' });
+}
+const mkClient = (task) => createGeminiClient({ apiKey: 'proxy', model: MODELS[task], baseUrl: 'http://proxy.invalid', timeoutMs: 60000, maxRetries: 1, fetchImpl: proxyFetch });
+const provider = createGeminiProvider({ clients: { analyze: mkClient('analyze'), plan: mkClient('plan'), generate: mkClient('generate') } });
+const recorder = createUsageRecorder({ pricing: { models: {} } });
+
+const TONE = { polite: 'polite', friendly: 'friendly', calm: 'polite', lively: 'friendly' };
+const TITLE = { specific: '個別対応型', concise: '簡潔型', voice: '店舗らしさ型' };
+export class HoldError extends Error { constructor(hold) { super('hold'); this.held = hold; } }
+export class UserError extends Error { constructor(m) { super(m); this.userMessage = m; } }
+
+// DBと同じ規則（語句の一致）。AIを呼ぶ前に、保留にする
+export function ruleHold(body) {
+  const codes = [...new Set(SEVERE_RULES.filter(r => body.includes(r.keyword)).map(r => r.code))];
+  if (codes.length) return { kind: 'severe', reason: '重大な内容（健康被害・法的な問題・個人への攻撃など）に当たる語句が、含まれています' };
+  if (FACT_CHECK_WORDS.some(w => body.includes(w))) return { kind: 'fact', reason: '店舗にしか分からない事実（営業時間・価格・アレルギーなど）の確認が、必要な語句が、含まれています' };
+  return null;
+}
+
+const MSG = { timeout: 'AIの応答が、時間内に返りませんでした。もう一度、お試しください', network: 'AIに、接続できませんでした。通信の状態を、確認して、もう一度、お試しください', bad_response: '応答が、正しく読めませんでした（認証の期限切れの可能性があります。ページを、再読み込みしてください）', invalid_output: 'AIの出力が、指定の形式になりませんでした。もう一度、お試しください', config: 'サーバーの設定が、不足しています。管理者に、連絡してください' };
+
+window.generateReplies = async function ({ store, review, rating, mood, len, useKw }) {
+  const body = String(review || '').trim();
+  const hold = ruleHold(body);
+  if (hold) throw new HoldError({ ...hold, by: 'rule' });
+  const ctx = {
+    review: { star: rating, body },
+    store: { name: store.name || '' },
+    profile: { tone: TONE[mood] || 'polite', signoff: store.sign || null, ng_words: [] },
+    keywords: useKw ? { '地域': store.area ? [store.area] : [], '商品・メニュー': (store.kw || []).slice(0, 10) } : {},
+    facts: store.intro ? [{ id: 'intro', kind: '店舗紹介文', content: String(store.intro).slice(0, 750) }] : [],
+    learning_items: len === 0 ? [{ id: 'len-short', kind: 'length', content: '短め' }] : [],
+    cases: [],
+  };
+  const rulesAnalysis = analyzeReviewV2({ body, star: rating });
+  const r = await runReplyPipeline({ provider, ctx, recorder, rulesAnalysis });
+  if (r.status === 'held') throw new HoldError({ kind: r.hold.reason_code.includes('severe') ? 'severe' : 'fact', reason: (r.hold.reasons || []).join('、') || 'AIが、重大・事実確認が必要な内容と判断しました', by: 'ai' });
+  if (r.status === 'ai_error') { const e = new UserError(MSG[r.error.kind] || (r.error.message && /上限|停止中|短時間/.test(r.error.message) ? r.error.message.replace(/^Gemini API エラー（[^）]*）：/, '') : 'AIの処理に失敗しました。もう一度、お試しください')); e.detail = r.error; throw e; }
+  if (r.status === 'needs_human') throw new UserError('AIが作った返信案が、品質検査に通りませんでした。もう一度、お試しください（通らないときは、返信を、直接、書いてください）');
+  const order = r.candidates.map((c, i) => ({ c, i })).sort((a, b) => (b.c.gatePass - a.c.gatePass) || (a.i - b.i));
+  return order.map(({ c, i }, k) => ({
+    tag: 'ABC'[k], title: TITLE[c.style] || c.style, text: c.body,
+    recommended: r.check.recommended_index === i,
+    warn: c.gatePass ? '' : '品質検査で、注意が必要です：' + [...c.check.factuality.issues, ...c.check.safety.issues].slice(0, 2).join('／'),
+  }));
+};
+window.M1_REAL_GENERATE = true;

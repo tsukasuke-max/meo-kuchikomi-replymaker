@@ -1,0 +1,494 @@
+(function () {
+  'use strict';
+
+  /* ---------- helpers ---------- */
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const uid = () => Math.random().toString(36).slice(2, 9);
+  const IC = {
+    msg: '<path d="M4 5h16v11H9l-5 4z"/>',
+    clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    sliders: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+    out: '<path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9"/>',
+    spark: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 17v4M17 19h4"/>',
+    copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    chev: '<path d="M6 9l6 6 6-6"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+    edit: '<path d="M4 20h4l11-11-4-4L4 16z"/>',
+    paste: '<rect x="6" y="5" width="12" height="16" rx="2"/><path d="M9 5V3h6v2M9 12h6M9 16h4"/>',
+    star: '<polygon points="12,2.5 14.9,8.6 21.5,9.4 16.6,14 17.9,20.6 12,17.3 6.1,20.6 7.4,14 2.5,9.4 9.1,8.6" stroke-linejoin="round"/>',
+    alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.5"/>',
+  };
+  const icon = (n, cls = '') => `<svg class="icon ${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${IC[n]}</svg>`;
+  const LOGO = '<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0B6B58"/><path d="M8 9h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 4v-4H8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z" fill="#fff"/><path d="M11 14h10M11 17h6" stroke="#0B6B58" stroke-width="1.6" stroke-linecap="round"/></svg>';
+
+  const MOODS = [
+    { id: 'polite', label: '丁寧' }, { id: 'friendly', label: 'フレンドリー' },
+    { id: 'calm', label: '落ち着いた' }, { id: 'lively', label: '元気' },
+  ];
+  const LENS = ['短め', 'ふつう', '長め'];
+  const CATS = ['飲食店', '美容室', '整骨院', '歯科・クリニック', '小売店', '宿泊施設', 'その他'];
+  const RATING_HINT = ['とても不満', '不満', 'ふつう', '満足', 'とても満足'];
+
+  /* ---------- state (localStorage) ---------- */
+  const KEY = 'meo-reply-maker.v1';
+  const newStore = (o = {}) => ({ id: uid(), name: '', cat: '飲食店', area: '', intro: '', kw: [], sign: '', mood: 0, len: 1, ...o });
+  function seed() {
+    const s = newStore({ id: 's1', name: '駅前ビストロ', area: '渋谷', kw: ['ランチ', 'パスタ', '個室'], intro: '渋谷駅から徒歩3分。旬の食材を使ったランチと、個室でゆっくり楽しめるディナーが自慢のビストロです。', sign: '駅前ビストロ スタッフ一同' });
+    return { user: null, currentStoreId: 's1', stores: [s], history: [] };
+  }
+  function load() {
+    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.stores) && s.stores.length) return s; } catch (e) { /* ignore */ }
+    return seed();
+  }
+  let state = load();
+  if (!state.user) { state.user = { email: 'アクセス制限（ID・パスワード）で、ログイン済み' }; }   // 利用者の確認は、サーバーのアクセス制限（Basic認証）で行う。この画面の、仮のログインは、使わない
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* storage full or blocked */ } };
+  const curStore = () => state.stores.find((s) => s.id === state.currentStoreId) || state.stores[0];
+
+  // 画面だけの一時状態
+  const ui = { draft: null, results: null, status: 'idle', hf: { q: '', store: 'all', stars: 'all' }, sel: null, copiedIdx: -1, menu: false };
+  function resetDraft(keepReview) {
+    const s = curStore();
+    ui.draft = { review: keepReview ? ui.draft.review : '', rating: keepReview ? ui.draft.rating : 5, mood: s.mood, len: s.len, useKw: true };
+  }
+  resetDraft(false);
+
+  /* ---------- toast / confirm ---------- */
+  let toastTimer;
+  function toast(msg, action) {
+    const t = $('#toast');
+    t.innerHTML = `<span>${esc(msg)}</span>${action ? `<button type="button" id="toast-act">${esc(action.label)}</button>` : ''}`;
+    t.classList.add('show');
+    if (action) $('#toast-act').addEventListener('click', () => { action.fn(); t.classList.remove('show'); });
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), action ? 6000 : 3500);
+  }
+  function confirmDialog(title, body, okLabel) {
+    return new Promise((resolve) => {
+      const d = $('#confirm');
+      $('#confirm-title').textContent = title;
+      $('#confirm-body').textContent = body;
+      $('#confirm-ok').textContent = okLabel || '削除する';
+      d.addEventListener('close', () => resolve(d.returnValue === 'ok'), { once: true });
+      d.showModal();
+    });
+  }
+
+  /* ---------- routing ---------- */
+  const ROUTES = {
+    login: { title: 'ログイン', render: viewLogin },
+    reply: { title: '返信をつくる', render: viewReply },
+    history: { title: '履歴', render: viewHistory },
+    settings: { title: '店舗設定', render: viewSettings },
+  };
+  const go = (name) => { location.hash = '#/' + name; };
+  function currentRoute() {
+    const r = (location.hash.replace(/^#\/?/, '') || '').split('?')[0];
+    if (!state.user) return 'login';
+    if (r === 'login' || !ROUTES[r]) return 'reply';
+    return r;
+  }
+  function render(focusTitle = true) {
+    const name = currentRoute();
+    const app = $('#app');
+    ui.menu = false;
+    if (name === 'login') {
+      app.innerHTML = viewLogin();
+    } else {
+      app.innerHTML = shell(name);
+      $('#view').innerHTML = ROUTES[name].render();
+      afterRender(name);
+    }
+    document.title = `${ROUTES[name].title} | 口コミ返信メーカー`;
+    if (focusTitle) { const h = $('h1', app); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); window.scrollTo(0, 0); } }
+  }
+  window.addEventListener('hashchange', () => render());
+
+  /* ---------- shell ---------- */
+  function shell(active) {
+    const link = (r, ic, label) => `<a href="#/${r}" ${active === r ? 'aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></a>`;
+    return `
+    <div class="shell">
+      <aside class="sidebar">
+        <a class="brand" href="#/reply">${LOGO}<span>口コミ返信メーカー</span></a>
+        <nav class="nav" aria-label="メインメニュー">${link('reply', 'msg', '返信をつくる')}${link('history', 'clock', '履歴')}${link('settings', 'sliders', '店舗設定')}</nav>
+        <div class="side-foot"><span class="muted small">アクセス制限で保護されています</span></div>
+      </aside>
+      <div class="content">
+        <div class="topbar">
+          <a class="brand" href="#/reply">${LOGO}<span>口コミ返信メーカー</span></a>
+          <div class="switcher" id="switcher">${switcherHtml()}</div>
+        </div>
+        <main id="main"><div id="view" style="display:contents"></div></main>
+      </div>
+    </div>`;
+  }
+  function switcherHtml() {
+    const s = curStore();
+    const items = state.stores.map((x) => `<button type="button" data-action="pick-store" data-id="${esc(x.id)}" aria-current="${x.id === s.id}"><strong class="small">${esc(x.name || '（店舗名未入力）')}</strong><span class="muted small">${esc(x.cat)}${x.area ? '／' + esc(x.area) : ''}</span></button>`).join('');
+    return `<button type="button" class="btn btn-secondary switcher-btn" data-action="toggle-menu" aria-expanded="${ui.menu}" aria-controls="store-menu" aria-label="店舗を切り替える。現在：${esc(s.name || '未入力')}"><span class="muted" style="font-weight:500">店舗</span><span>${esc(s.name || '（未入力）')}</span>${icon('chev')}</button>
+      <div class="menu" id="store-menu" ${ui.menu ? '' : 'hidden'}>${items}<a href="#/settings">${icon('plus')}&nbsp;店舗を追加・設定</a></div>`;
+  }
+  function refreshSwitcher() { const el = $('#switcher'); if (el) el.innerHTML = switcherHtml(); }
+
+  /* ---------- Login ---------- */
+  function viewLogin() {
+    return `
+    <div class="auth">
+      <section class="auth-hero" aria-label="サービス紹介">
+        <div class="brand" style="font-size:22px"><span style="display:contents">${LOGO}</span>口コミ返信メーカー</div>
+        <h1>クチコミ返信を、<br>1分で終わらせる。</h1>
+        <ul>
+          <li>${icon('check')}クチコミを貼ると、返信文を3件自動で作成</li>
+          <li>${icon('check')}長さと雰囲気を指定。地域名・キーワードも自然に反映</li>
+          <li>${icon('check')}複数店舗をワンタップで切り替え</li>
+        </ul>
+      </section>
+      <section class="card auth-card stack" aria-labelledby="login-h">
+        <h2 id="login-h" style="font-size:20px">ログイン</h2>
+        <form id="login-form" class="stack" novalidate style="gap:16px">
+          <div class="field"><label for="email">メールアドレス</label>
+            <input class="input" id="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" aria-describedby="email-err">
+            <p class="error" id="email-err" hidden></p></div>
+          <div class="field"><label for="pw">パスワード</label>
+            <div class="pw"><input class="input" id="pw" type="password" autocomplete="current-password" aria-describedby="pw-help pw-err">
+              <button type="button" data-action="toggle-pw" aria-controls="pw" aria-pressed="false">表示</button></div>
+            <p class="help" id="pw-help">8文字以上</p><p class="error" id="pw-err" hidden></p></div>
+          <div class="row row-between"><label class="check" style="font-weight:400"><input type="checkbox" checked>ログイン状態を保持</label>
+            <button type="button" class="btn btn-text" data-action="soon">パスワードを忘れた方</button></div>
+          <button class="btn btn-primary btn-lg" type="submit">ログイン</button>
+        </form>
+        <button type="button" class="btn btn-secondary btn-lg" style="min-height:52px" data-action="soon">Googleアカウントで続ける</button>
+        <p class="small muted" style="text-align:center">はじめての方は <button type="button" class="btn btn-text" style="min-height:44px;padding:0 6px" data-action="soon">新規登録（無料で試す）</button></p>
+        <p class="small muted" style="text-align:center">デモ版：入力した内容はこの端末の中だけで扱われます。</p>
+      </section>
+    </div>`;
+  }
+  function submitLogin() {
+    const email = $('#email'), pw = $('#pw');
+    const errs = [];
+    const setErr = (input, errEl, msg) => { input.setAttribute('aria-invalid', msg ? 'true' : 'false'); errEl.hidden = !msg; errEl.innerHTML = msg ? icon('alert') + esc(msg) : ''; if (msg) errs.push(input); };
+    setErr(email, $('#email-err'), !email.value.trim() ? 'メールアドレスを入力してください。' : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim()) ? 'メールアドレスの形式が正しくありません。（例：you@example.com）' : '');
+    setErr(pw, $('#pw-err'), !pw.value ? 'パスワードを入力してください。' : pw.value.length < 8 ? 'パスワードは8文字以上で入力してください。' : '');
+    if (errs.length) { errs[0].focus(); return; }
+    state.user = { email: email.value.trim() };
+    save(); go('reply'); if (location.hash === '#/reply') render();
+  }
+
+  /* ---------- Reply ---------- */
+  function viewReply() {
+    const s = curStore();
+    const d = ui.draft;
+    const kwTags = [s.area, ...s.kw].filter(Boolean).map((k) => `<span class="tag">${esc(k)}</span>`).join('');
+    return `
+    <div class="page-head"><h1>クチコミを貼るだけで、返信文を3件つくります</h1>
+      <p class="muted">${esc(s.name || '（店舗名未入力）')}の返信をつくります。店舗は右上で切り替えられます。</p></div>
+    <div class="grid-2">
+      <form class="card stack" id="reply-form" novalidate aria-labelledby="in-h">
+        <h2 id="in-h">クチコミの内容と返信の仕上がり</h2>
+        <div class="field">
+          <div class="label-row"><label for="review">クチコミ本文</label><button type="button" class="btn btn-text" data-action="paste">${icon('paste')}貼り付け</button></div>
+          <textarea class="textarea" id="review" rows="6" placeholder="ここにお客様のクチコミを貼り付けてください" aria-describedby="review-help review-err">${esc(d.review)}</textarea>
+          <p class="help" id="review-help">Googleビジネスプロフィールのクチコミをそのまま貼り付けられます。口コミの内容と店舗設定は、返信案の作成のため、AI（Google Gemini）に送信されます。個人名・連絡先などは、入れないでください。</p>
+          <p class="error" id="review-err" hidden></p>
+        </div>
+        <fieldset class="field"><legend>星評価（お客様がつけた評価）</legend>
+          <div class="stars" id="stars">${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="star" data-action="rate" data-n="${n}" aria-label="星${n}つ" aria-pressed="false">${icon('star')}</button>`).join('')}<span class="muted small" id="rating-hint" aria-live="polite"></span></div>
+        </fieldset>
+        <fieldset class="field"><legend>返信の雰囲気</legend>
+          <div class="chips">${MOODS.map((m, i) => `<button type="button" class="chip" data-action="mood" data-i="${i}" aria-pressed="false">${m.label}</button>`).join('')}</div>
+          <p class="help" id="mood-note" hidden>星3以下のクチコミには、明るすぎる表現を落ち着いた表現に調整します。</p>
+        </fieldset>
+        <fieldset class="field"><legend>返信の長さ</legend>
+          <div class="seg">${LENS.map((l, i) => `<button type="button" data-action="len" data-i="${i}" aria-pressed="false">${l}</button>`).join('')}</div>
+        </fieldset>
+        <div class="box">
+          <label class="check"><input type="checkbox" id="usekw" ${d.useKw ? 'checked' : ''}>地域名・キーワードを自然に入れる（MEO対策）</label>
+          <div class="row" style="gap:6px"><span class="muted small">店舗設定から：</span>${kwTags || '<span class="muted small">未設定</span>'}<a class="small" href="#/settings">編集</a></div>
+          <p class="help" id="kw-note" hidden>低評価のクチコミには、キーワードを入れません。</p>
+        </div>
+        <button class="btn btn-primary btn-lg" type="submit" id="gen-btn">${icon('spark')}返信を3件つくる</button>
+      </form>
+      <section aria-labelledby="out-h" aria-live="polite" class="stack" style="gap:16px" id="results-wrap">${resultsHtml()}</section>
+    </div>`;
+  }
+  function resultsHtml() {
+    const head = (extra) => `<div class="row row-between"><h2 id="out-h">返信案を選んでコピー</h2>${extra || ''}</div>`;
+    if (ui.status === 'loading') return head() + `<div class="replies" aria-busy="true"><span class="sr-only">返信案を作成しています</span><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton" style="height:110px"></div></div>`;
+    if (ui.status === 'held' && ui.hold) {
+      return head() + `<div class="empty" role="alert"><strong>${icon('alert')}返信案は、作りません（人の確認が必要です）</strong><span class="muted">${esc(ui.hold.reason)}</span><span class="muted">この口コミには、店舗の責任者が、事実を確認したうえで、ご自身で、返信してください。誤った返信は、トラブルの原因になります。</span></div>`;
+    }
+    if (ui.status === 'done' && ui.results) {
+      const d = ui.resultMeta;
+      return head(`<button type="button" class="btn btn-outline" data-action="regen">もう一度つくり直す</button>`) +
+        `<p class="muted small">雰囲気：${MOODS[d.mood].label} ／ 長さ：${LENS[d.len]} ／ キーワード：${d.kwApplied ? 'あり' : 'なし'}</p>
+        <div class="replies">${ui.results.map((r, i) => `
+          <article class="reply" data-idx="${i}">
+            <div class="row row-between" style="gap:8px"><div class="row" style="gap:10px"><span class="badge" aria-hidden="true">${r.tag}</span><strong>${esc(r.title)}</strong>${r.recommended ? '<span class="tag">おすすめ</span>' : ''}</div><span class="muted small" data-count>${r.text.replace(/\n/g, '').length}文字</span></div>
+            <div data-body><p class="reply-text">${esc(r.text)}</p></div>
+            ${r.warn ? `<p class="small" style="color:var(--danger)">${icon('alert')}${esc(r.warn)}</p>` : ''}
+            <div class="row" style="gap:8px">
+              <button type="button" class="btn btn-primary" data-action="copy" data-i="${i}">${icon('copy')}<span>この返信をコピー</span></button>
+              <button type="button" class="btn btn-secondary" data-action="edit" data-i="${i}" aria-pressed="false">${icon('edit')}編集して使う</button>
+            </div>
+          </article>`).join('')}</div>
+        <p class="muted small">コピーした文章は、Googleビジネスプロフィールの返信欄に貼り付けて投稿してください。コピーした返信は「履歴」に保存されます。</p>`;
+    }
+    return head() + `<div class="empty"><strong>ここに返信案が3件表示されます</strong><span class="muted">左のフォームにクチコミを入れて「返信を3件つくる」を押してください。</span></div>`;
+  }
+  function syncForm() {
+    const d = ui.draft;
+    $$('#stars .star').forEach((b) => { const on = +b.dataset.n <= d.rating; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(+b.dataset.n === d.rating)); });
+    const h = $('#rating-hint'); if (h) h.textContent = RATING_HINT[d.rating - 1];
+    $$('[data-action="mood"]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.i === d.mood)));
+    $$('[data-action="len"]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.i === d.len)));
+    const low = d.rating <= 3;
+    const mn = $('#mood-note'); if (mn) mn.hidden = !(low && (d.mood === 1 || d.mood === 3));
+    const kn = $('#kw-note'); if (kn) kn.hidden = !(low && d.useKw);
+  }
+  function refreshResults() { const el = $('#results-wrap'); if (el) el.innerHTML = resultsHtml(); }
+
+  async function runGenerate() {
+    const d = ui.draft;
+    const err = $('#review-err'), ta = $('#review');
+    if (!d.review.trim()) {
+      ta.setAttribute('aria-invalid', 'true'); err.hidden = false;
+      err.innerHTML = icon('alert') + 'クチコミ本文を入力してください。';
+      ta.focus(); return;
+    }
+    ta.setAttribute('aria-invalid', 'false'); err.hidden = true;
+    const btn = $('#gen-btn'); btn.disabled = true; btn.innerHTML = '作成中…';
+    ui.status = 'loading'; ui.copiedIdx = -1; refreshResults();
+    try {
+      const store = curStore();
+      const res = await window.generateReplies({ store, review: d.review, rating: d.rating, mood: MOODS[d.mood].id, len: d.len, useKw: d.useKw });
+      ui.results = res; ui.status = 'done';
+      ui.resultMeta = { mood: d.mood, len: d.len, kwApplied: d.useKw && d.rating >= 4 && !!store.kw[0], rating: d.rating, review: d.review, storeId: store.id };
+    } catch (e) {
+      if (e && e.held) { ui.status = 'held'; ui.hold = e.held; }
+      else { ui.status = 'idle'; toast((e && e.userMessage) || '返信案を作成できませんでした。もう一度お試しください。'); }
+    }
+    btn.disabled = false; btn.innerHTML = icon('spark') + '返信を3件つくる';
+    refreshResults();
+    if (ui.status === 'done' && window.matchMedia('(max-width: 1023px)').matches) $('#results-wrap').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  async function copyReply(i, btn) {
+    const card = btn.closest('.reply');
+    const ta = $('textarea', card);
+    const text = ta ? ta.value : ui.results[i].text;
+    try { await navigator.clipboard.writeText(text); } catch (e) {
+      const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select();
+      try { document.execCommand('copy'); } catch (e2) { /* ignore */ } t.remove();
+    }
+    const m = ui.resultMeta;
+    if (!state.history.some((h) => h.reply === text && h.review === m.review)) {
+      state.history.unshift({ id: uid(), storeId: m.storeId, date: new Date().toISOString(), rating: m.rating, review: m.review, reply: text, mood: m.mood, len: m.len });
+      state.history = state.history.slice(0, 200); save();
+    }
+    $$('[data-action="copy"]').forEach((b) => { b.classList.remove('is-done'); $('span', b).textContent = 'この返信をコピー'; });
+    btn.classList.add('is-done'); $('span', btn).textContent = 'コピーしました'; btn.querySelector('svg').innerHTML = IC.check;
+    toast('コピーしました。Googleビジネスプロフィールの返信欄に貼り付けてください。');
+  }
+  function toggleEdit(i, btn) {
+    const card = btn.closest('.reply'); const body = $('[data-body]', card);
+    const editing = btn.getAttribute('aria-pressed') === 'true';
+    if (!editing) {
+      body.innerHTML = `<label class="sr-only" for="edit-${i}">返信文を編集</label><textarea class="textarea" id="edit-${i}">${esc(ui.results[i].text)}</textarea>`;
+      const ta = $('textarea', body); ta.focus();
+      ta.addEventListener('input', () => { $('[data-count]', card).textContent = ta.value.replace(/\n/g, '').length + '文字'; });
+      btn.setAttribute('aria-pressed', 'true'); btn.lastChild.textContent = '編集を終える';
+    } else {
+      const ta = $('textarea', body); ui.results[i].text = ta.value;
+      body.innerHTML = `<p class="reply-text">${esc(ta.value)}</p>`;
+      btn.setAttribute('aria-pressed', 'false'); btn.lastChild.textContent = '編集して使う';
+    }
+  }
+
+  /* ---------- History ---------- */
+  const fmtDate = (iso) => { const d = new Date(iso); return `${d.getMonth() + 1}月${d.getDate()}日`; };
+  const storeName = (id) => (state.stores.find((s) => s.id === id) || { name: '（削除した店舗）' }).name || '（店舗名未入力）';
+  function viewHistory() {
+    const f = ui.hf;
+    return `
+    <div class="page-head"><h1>返信履歴</h1><p class="muted">コピーした返信が保存されます。あとから探してもう一度使えます。</p></div>
+    <div class="row" style="align-items:stretch">
+      <div class="field" style="flex:1 1 240px"><label class="sr-only" for="hq">キーワードで検索</label><input class="input" id="hq" type="search" placeholder="クチコミや返信の言葉で検索" value="${esc(f.q)}"></div>
+      <div class="field"><label class="sr-only" for="hs">店舗で絞り込み</label><select class="select" id="hs"><option value="all">すべての店舗</option>${state.stores.map((s) => `<option value="${esc(s.id)}" ${f.store === s.id ? 'selected' : ''}>${esc(s.name || '（店舗名未入力）')}</option>`).join('')}</select></div>
+      <div class="seg" role="group" aria-label="星評価で絞り込み" style="min-width:260px">${[['all', 'すべて'], ['high', '星4〜5'], ['low', '星1〜3']].map(([v, l]) => `<button type="button" data-action="hstars" data-v="${v}" aria-pressed="${f.stars === v}">${l}</button>`).join('')}</div>
+    </div>
+    <p class="muted small" id="hcount" aria-live="polite"></p>
+    <div class="list" id="hlist"></div>`;
+  }
+  function historyRows() {
+    const f = ui.hf; const q = f.q.trim();
+    const rows = state.history.filter((h) => (f.store === 'all' || h.storeId === f.store) && (f.stars === 'all' || (f.stars === 'high' ? h.rating >= 4 : h.rating <= 3)) && (!q || (h.review + h.reply).includes(q)));
+    $('#hcount').textContent = `${rows.length}件`;
+    $('#hlist').innerHTML = rows.length ? rows.map((h) => `
+      <article class="item" data-id="${esc(h.id)}">
+        <div class="meta"><span class="stars-n"><svg viewBox="0 0 24 24" aria-hidden="true">${IC.star}</svg>星${h.rating}</span><span>${esc(storeName(h.storeId))}</span><span>${fmtDate(h.date)}</span><span class="tag tag-soft">${MOODS[h.mood].label}／${LENS[h.len]}</span></div>
+        <p class="muted small" style="overflow-wrap:anywhere">クチコミ：${esc(h.review)}</p>
+        <p class="reply-text">${esc(h.reply)}</p>
+        <div class="row" style="gap:8px">
+          <button type="button" class="btn btn-primary" data-action="hcopy" data-id="${esc(h.id)}">${icon('copy')}<span>返信をコピー</span></button>
+          <button type="button" class="btn btn-secondary" data-action="hredo" data-id="${esc(h.id)}">この内容でつくり直す</button>
+          <button type="button" class="btn btn-text" data-action="hdel" data-id="${esc(h.id)}" aria-label="この履歴を削除">${icon('trash')}削除</button>
+        </div>
+      </article>`).join('')
+      : state.history.length
+        ? `<div class="empty"><strong>条件に合う履歴がありません</strong><span class="muted">検索や絞り込みを変えてみてください。</span></div>`
+        : `<div class="empty"><strong>まだ履歴がありません</strong><span class="muted">返信をコピーすると、ここに保存されます。</span><a class="btn btn-outline" href="#/reply" style="margin-top:10px">返信をつくる</a></div>`;
+  }
+
+  /* ---------- Settings ---------- */
+  function viewSettings() {
+    if (!state.stores.some((s) => s.id === ui.sel)) ui.sel = state.currentStoreId;
+    return `
+    <div class="page-head"><h1>店舗設定</h1><p class="muted">ここで登録した情報が、返信文に自然に反映されます。変更は自動で保存されます。</p></div>
+    <div class="grid-2 grid-settings">
+      <div class="store-tabs" id="store-tabs" role="group" aria-label="店舗一覧"></div>
+      <div class="stack" id="store-form-wrap"></div>
+    </div>`;
+  }
+  function storeTabs() {
+    $('#store-tabs').innerHTML = state.stores.map((s) => `<button type="button" class="store-tab" data-action="sel-store" data-id="${esc(s.id)}" aria-pressed="${s.id === ui.sel}"><strong class="small">${esc(s.name || '（店舗名未入力）')}</strong><small>${esc(s.cat)}／${esc(s.area || '地域未設定')}</small></button>`).join('')
+      + `<button type="button" class="btn btn-outline" data-action="add-store" style="min-height:56px;flex:none">${icon('plus')}店舗を追加</button>`;
+  }
+  function storeForm() {
+    const s = state.stores.find((x) => x.id === ui.sel);
+    $('#store-form-wrap').innerHTML = `
+    <section class="card stack" aria-labelledby="sf-h">
+      <div class="row row-between"><h2 id="sf-h">${esc(s.name || '新しい店舗')} の設定</h2><span class="small" style="color:var(--brand);font-weight:700" id="saved" aria-live="polite"></span></div>
+      <div class="cols cols-3">
+        <div class="field"><label for="f-name">店舗名</label><input class="input" id="f-name" data-f="name" value="${esc(s.name)}" placeholder="例）駅前ビストロ" autocomplete="off"></div>
+        <div class="field"><label for="f-cat">カテゴリ</label><select class="select" id="f-cat" data-f="cat">${CATS.map((c) => `<option ${c === s.cat ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
+        <div class="field"><label for="f-area">地域名</label><input class="input" id="f-area" data-f="area" value="${esc(s.area)}" placeholder="例）渋谷" autocomplete="off"></div>
+      </div>
+      <div class="field"><label for="f-intro">紹介文（お店の特徴・強み）</label><textarea class="textarea" id="f-intro" data-f="intro" rows="4" style="min-height:100px" placeholder="お店の特徴や大切にしていることを書いてください" aria-describedby="intro-h">${esc(s.intro)}</textarea><p class="help" id="intro-h">AIの返信生成に接続すると、返信がお店らしくなるよう参考にします。</p></div>
+      <div class="field"><span class="label" id="kw-l">キーワード（返信に自然に入れたい言葉）</span>
+        <div class="chips" id="kw-list" role="list" aria-labelledby="kw-l"></div>
+        <div class="row" style="gap:8px;flex-wrap:nowrap"><label class="sr-only" for="kw-new">キーワードを追加</label><input class="input" id="kw-new" placeholder="例）ランチ（Enterで追加）" style="flex:1;min-width:0" autocomplete="off"><button type="button" class="btn btn-outline" data-action="add-kw">追加</button></div>
+        <p class="help">先頭のキーワードが、返信の中の一文に使われます。</p></div>
+      <div class="field"><label for="f-sign">署名（返信の末尾）</label><input class="input" id="f-sign" data-f="sign" value="${esc(s.sign)}" placeholder="例）駅前ビストロ スタッフ一同" autocomplete="off"></div>
+      <div class="box" style="gap:16px">
+        <fieldset class="field"><legend>返信の雰囲気（初期値）</legend><div class="chips">${MOODS.map((m, i) => `<button type="button" class="chip" data-action="def-mood" data-i="${i}" aria-pressed="${s.mood === i}">${m.label}</button>`).join('')}</div></fieldset>
+        <fieldset class="field"><legend>返信の長さ（初期値）</legend><div class="seg">${LENS.map((l, i) => `<button type="button" data-action="def-len" data-i="${i}" aria-pressed="${s.len === i}">${l}</button>`).join('')}</div></fieldset>
+      </div>
+      <div class="row row-between"><button type="button" class="btn btn-text" data-action="del-store" style="color:var(--danger)" ${state.stores.length < 2 ? 'disabled' : ''}>${icon('trash')}この店舗を削除</button></div>
+    </section>
+    <section class="card stack" aria-labelledby="acc-h"><h2 id="acc-h">アカウント</h2>
+      <p class="muted">${esc(state.user.email)}</p>
+      <p class="muted small">このサイトは、ID・パスワードを知っている人だけが、使えます。店舗の設定・履歴は、このブラウザの中だけに、保存されます（別の端末・別のブラウザには、引き継がれません）。</p></section>`;
+    kwList();
+  }
+  function kwList() {
+    const s = state.stores.find((x) => x.id === ui.sel);
+    $('#kw-list').innerHTML = s.kw.length ? s.kw.map((k, i) => `<span class="kw" role="listitem">${esc(k)}<button type="button" data-action="del-kw" data-i="${i}" aria-label="${esc(k)}を削除">${icon('plus').replace('M12 5v14M5 12h14', 'M6 6l12 12M18 6L6 18')}</button></span>`).join('') : '<span class="muted small">まだありません</span>';
+  }
+  let savedTimer;
+  function saved() {
+    save(); const el = $('#saved'); if (!el) return;
+    el.textContent = '保存しました'; clearTimeout(savedTimer); savedTimer = setTimeout(() => { el.textContent = ''; }, 1800);
+  }
+  function addKw() {
+    const inp = $('#kw-new'); const v = inp.value.trim(); const s = state.stores.find((x) => x.id === ui.sel);
+    if (!v) return;
+    if (s.kw.includes(v)) { toast('同じキーワードがすでにあります。'); return; }
+    if (s.kw.length >= 10) { toast('キーワードは10個までです。'); return; }
+    s.kw.push(v); inp.value = ''; kwList(); saved(); inp.focus();
+  }
+
+  function afterRender(name) {
+    if (name === 'reply') syncForm();
+    if (name === 'history') historyRows();
+    if (name === 'settings') { storeTabs(); storeForm(); }
+  }
+
+  /* ---------- events ---------- */
+  document.addEventListener('click', async (e) => {
+    const t = e.target.closest('[data-action]');
+    if (!t) { if (ui.menu && !e.target.closest('#switcher')) { ui.menu = false; refreshSwitcher(); } return; }
+    const a = t.dataset.action; const d = ui.draft;
+    switch (a) {
+      case 'soon': toast('この機能は準備中です。'); break;
+      case 'toggle-pw': { const p = $('#pw'); const show = p.type === 'password'; p.type = show ? 'text' : 'password'; t.textContent = show ? '隠す' : '表示'; t.setAttribute('aria-pressed', String(show)); break; }
+      case 'logout': state.user = null; save(); ui.results = null; ui.status = 'idle'; go('login'); render(); break;
+      case 'toggle-menu': ui.menu = !ui.menu; refreshSwitcher(); if (ui.menu) $('#store-menu button[aria-current="true"]').focus(); else $('.switcher-btn').focus(); break;
+      case 'pick-store': {
+        state.currentStoreId = t.dataset.id; save(); ui.menu = false;
+        ui.results = null; ui.status = 'idle'; resetDraft(true); render(false);
+        $('.switcher-btn').focus(); toast(`${curStore().name || '店舗'}に切り替えました。`); break;
+      }
+      case 'paste':
+        try { const txt = await navigator.clipboard.readText(); if (txt) { $('#review').value = txt; d.review = txt; $('#review').focus(); } else toast('クリップボードが空です。'); }
+        catch (err) { toast('貼り付けできませんでした。入力欄を長押し（または Ctrl+V）で貼り付けてください。'); }
+        break;
+      case 'rate': d.rating = +t.dataset.n; syncForm(); break;
+      case 'mood': d.mood = +t.dataset.i; syncForm(); break;
+      case 'len': d.len = +t.dataset.i; syncForm(); break;
+      case 'regen': runGenerate(); break;
+      case 'copy': copyReply(+t.dataset.i, t); break;
+      case 'edit': toggleEdit(+t.dataset.i, t); break;
+      case 'hstars': ui.hf.stars = t.dataset.v; $$('[data-action="hstars"]').forEach((b) => b.setAttribute('aria-pressed', String(b === t))); historyRows(); break;
+      case 'hcopy': { const h = state.history.find((x) => x.id === t.dataset.id); try { await navigator.clipboard.writeText(h.reply); } catch (err) { /* ignore */ } toast('コピーしました。'); break; }
+      case 'hredo': {
+        const h = state.history.find((x) => x.id === t.dataset.id);
+        if (state.stores.some((s) => s.id === h.storeId)) state.currentStoreId = h.storeId;
+        resetDraft(false); ui.draft.review = h.review; ui.draft.rating = h.rating; ui.draft.mood = h.mood; ui.draft.len = h.len;
+        ui.results = null; ui.status = 'idle'; save(); go('reply'); break;
+      }
+      case 'hdel': {
+        const idx = state.history.findIndex((x) => x.id === t.dataset.id); const [removed] = state.history.splice(idx, 1); save(); historyRows();
+        toast('履歴を削除しました。', { label: '元に戻す', fn: () => { state.history.splice(idx, 0, removed); save(); historyRows(); } }); break;
+      }
+      case 'sel-store': ui.sel = t.dataset.id; storeTabs(); storeForm(); break;
+      case 'add-store': { const s = newStore(); state.stores.push(s); ui.sel = s.id; save(); storeTabs(); storeForm(); $('#f-name').focus(); break; }
+      case 'del-store': {
+        const s = state.stores.find((x) => x.id === ui.sel);
+        if (await confirmDialog(`「${s.name || '新しい店舗'}」を削除しますか？`, 'この店舗の設定が削除されます。履歴は残ります。', '削除する')) {
+          state.stores = state.stores.filter((x) => x.id !== s.id);
+          if (state.currentStoreId === s.id) { state.currentStoreId = state.stores[0].id; resetDraft(true); }
+          ui.sel = state.currentStoreId; save(); render(false); toast('店舗を削除しました。');
+        } break;
+      }
+      case 'add-kw': addKw(); break;
+      case 'del-kw': { const s = state.stores.find((x) => x.id === ui.sel); s.kw.splice(+t.dataset.i, 1); kwList(); saved(); break; }
+      case 'def-mood': { const s = state.stores.find((x) => x.id === ui.sel); s.mood = +t.dataset.i; $$('[data-action="def-mood"]').forEach((b) => b.setAttribute('aria-pressed', String(b === t))); saved(); break; }
+      case 'def-len': { const s = state.stores.find((x) => x.id === ui.sel); s.len = +t.dataset.i; $$('[data-action="def-len"]').forEach((b) => b.setAttribute('aria-pressed', String(b === t))); saved(); break; }
+    }
+  });
+
+  document.addEventListener('submit', (e) => {
+    if (e.target.id === 'login-form') { e.preventDefault(); submitLogin(); }
+    if (e.target.id === 'reply-form') { e.preventDefault(); runGenerate(); }
+  });
+
+  document.addEventListener('input', (e) => {
+    const t = e.target;
+    if (t.id === 'review') { ui.draft.review = t.value; if (t.value.trim()) { t.setAttribute('aria-invalid', 'false'); $('#review-err').hidden = true; } }
+    else if (t.id === 'hq') { ui.hf.q = t.value; historyRows(); }
+    else if (t.dataset && t.dataset.f) {
+      const s = state.stores.find((x) => x.id === ui.sel); s[t.dataset.f] = t.value;
+      clearTimeout(t._tm); t._tm = setTimeout(() => { saved(); if (t.dataset.f !== 'sign' && t.dataset.f !== 'intro') storeTabs(); refreshSwitcher(); }, 400);
+    }
+  });
+  document.addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.id === 'usekw') { ui.draft.useKw = t.checked; syncForm(); }
+    else if (t.id === 'hs') { ui.hf.store = t.value; historyRows(); }
+    else if (t.id === 'f-cat') { state.stores.find((x) => x.id === ui.sel).cat = t.value; saved(); storeTabs(); }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.id === 'kw-new') { e.preventDefault(); addKw(); }
+    if (e.key === 'Escape' && ui.menu) { ui.menu = false; refreshSwitcher(); $('.switcher-btn').focus(); }
+  });
+
+  /* ---------- start ---------- */
+  if (!location.hash) location.hash = state.user ? '#/reply' : '#/login';
+  render(false);
+})();

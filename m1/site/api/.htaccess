@@ -1,0 +1,10 @@
+# 外から、直接、読ませない（秘密・設定・記録）
+<FilesMatch "^(secrets\.php|secrets\.sample\.php|tasks\.json|\.htaccess)$">
+  Require all denied
+</FilesMatch>
+# API は、POST のみ・JSON のみ
+<Files "gemini.php">
+  <LimitExcept POST>
+    Require all denied
+  </LimitExcept>
+</Files>
