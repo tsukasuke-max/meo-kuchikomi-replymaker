@@ -30,19 +30,21 @@
     { id: 'polite', label: '丁寧' }, { id: 'friendly', label: 'フレンドリー' },
     { id: 'calm', label: '落ち着いた' }, { id: 'lively', label: '元気' },
   ];
-  const LENS = ['短め', 'ふつう', '長め'];
+  const MAX_REPLY_LEN = 500;   // 返信の最大の文字数（口コミの内容に合わせて、自然な長さにする。引き延ばさない）
   const CATS = ['飲食店', '美容室', '整骨院', '歯科・クリニック', '小売店', '宿泊施設', 'その他'];
   const RATING_HINT = ['とても不満', '不満', 'ふつう', '満足', 'とても満足'];
 
   /* ---------- state (localStorage) ---------- */
   const KEY = 'meo-reply-maker.v1';
-  const newStore = (o = {}) => ({ id: uid(), name: '', cat: '飲食店', area: '', intro: '', kw: [], sign: '', mood: 0, len: 1, ...o });
+  const newStore = (o = {}) => ({ id: uid(), name: '', cat: '飲食店', intro: '', kwArea: [], kwMeo: [], sign: '', mood: 0, ...o });
+  // 旧い形式（地域名・キーワード・長さ）の保存データを、新しい形式（地域キーワード・MEOキーワード）へ、移す
+  function migrateStore(x) { if (!Array.isArray(x.kwArea)) x.kwArea = x.area ? [x.area] : []; if (!Array.isArray(x.kwMeo)) x.kwMeo = Array.isArray(x.kw) ? x.kw : []; delete x.area; delete x.kw; delete x.len; }
   function seed() {
-    const s = newStore({ id: 's1', name: '駅前ビストロ', area: '渋谷', kw: ['ランチ', 'パスタ', '個室'], intro: '渋谷駅から徒歩3分。旬の食材を使ったランチと、個室でゆっくり楽しめるディナーが自慢のビストロです。', sign: '駅前ビストロ スタッフ一同' });
+    const s = newStore({ id: 's1', name: '駅前ビストロ', kwArea: ['渋谷'], kwMeo: ['ランチ', 'パスタ', '個室'], intro: '渋谷駅から徒歩3分。旬の食材を使ったランチと、個室でゆっくり楽しめるディナーが自慢のビストロです。', sign: '駅前ビストロ スタッフ一同' });
     return { user: null, currentStoreId: 's1', stores: [s], history: [] };
   }
   function load() {
-    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.stores) && s.stores.length) return s; } catch (e) { /* ignore */ }
+    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.stores) && s.stores.length) { s.stores.forEach(migrateStore); return s; } } catch (e) { /* ignore */ }
     return seed();
   }
   let state = load();
@@ -54,7 +56,7 @@
   const ui = { draft: null, results: null, status: 'idle', hf: { q: '', store: 'all', stars: 'all' }, sel: null, copiedIdx: -1, menu: false };
   function resetDraft(keepReview) {
     const s = curStore();
-    ui.draft = { review: keepReview ? ui.draft.review : '', rating: keepReview ? ui.draft.rating : 5, mood: s.mood, len: s.len, useKw: true };
+    ui.draft = { review: keepReview ? ui.draft.review : '', rating: keepReview ? ui.draft.rating : 5, mood: s.mood, useKw: true };
   }
   resetDraft(false);
 
@@ -130,7 +132,7 @@
   }
   function switcherHtml() {
     const s = curStore();
-    const items = state.stores.map((x) => `<button type="button" data-action="pick-store" data-id="${esc(x.id)}" aria-current="${x.id === s.id}"><strong class="small">${esc(x.name || '（店舗名未入力）')}</strong><span class="muted small">${esc(x.cat)}${x.area ? '／' + esc(x.area) : ''}</span></button>`).join('');
+    const items = state.stores.map((x) => `<button type="button" data-action="pick-store" data-id="${esc(x.id)}" aria-current="${x.id === s.id}"><strong class="small">${esc(x.name || '（店舗名未入力）')}</strong><span class="muted small">${esc(x.cat)}${x.kwArea && x.kwArea[0] ? '／' + esc(x.kwArea[0]) : ''}</span></button>`).join('');
     return `<button type="button" class="btn btn-secondary switcher-btn" data-action="toggle-menu" aria-expanded="${ui.menu}" aria-controls="store-menu" aria-label="店舗を切り替える。現在：${esc(s.name || '未入力')}"><span class="muted" style="font-weight:500">店舗</span><span>${esc(s.name || '（未入力）')}</span>${icon('chev')}</button>
       <div class="menu" id="store-menu" ${ui.menu ? '' : 'hidden'}>${items}<a href="#/settings">${icon('plus')}&nbsp;店舗を追加・設定</a></div>`;
   }
@@ -184,7 +186,7 @@
   function viewReply() {
     const s = curStore();
     const d = ui.draft;
-    const kwTags = [s.area, ...s.kw].filter(Boolean).map((k) => `<span class="tag">${esc(k)}</span>`).join('');
+    const kwTags = [...s.kwArea, ...s.kwMeo].filter(Boolean).map((k) => `<span class="tag">${esc(k)}</span>`).join('');
     return `
     <div class="page-head"><h1>クチコミを貼るだけで、返信文を3件つくります</h1>
       <p class="muted">${esc(s.name || '（店舗名未入力）')}の返信をつくります。店舗は右上で切り替えられます。</p></div>
@@ -204,11 +206,9 @@
           <div class="chips">${MOODS.map((m, i) => `<button type="button" class="chip" data-action="mood" data-i="${i}" aria-pressed="false">${m.label}</button>`).join('')}</div>
           <p class="help" id="mood-note" hidden>星3以下のクチコミには、明るすぎる表現を落ち着いた表現に調整します。</p>
         </fieldset>
-        <fieldset class="field"><legend>返信の長さ</legend>
-          <div class="seg">${LENS.map((l, i) => `<button type="button" data-action="len" data-i="${i}" aria-pressed="false">${l}</button>`).join('')}</div>
-        </fieldset>
+        <p class="help">返信の長さ：<strong>最大${MAX_REPLY_LEN}文字</strong>。口コミの内容に合わせて、自然な長さになります（不自然に、引き延ばしません）。</p>
         <div class="box">
-          <label class="check"><input type="checkbox" id="usekw" ${d.useKw ? 'checked' : ''}>地域名・キーワードを自然に入れる（MEO対策）</label>
+          <label class="check"><input type="checkbox" id="usekw" ${d.useKw ? 'checked' : ''}>地域キーワード・MEOキーワードを自然に入れる</label>
           <div class="row" style="gap:6px"><span class="muted small">店舗設定から：</span>${kwTags || '<span class="muted small">未設定</span>'}<a class="small" href="#/settings">編集</a></div>
           <p class="help" id="kw-note" hidden>低評価のクチコミには、キーワードを入れません。</p>
         </div>
@@ -226,7 +226,7 @@
     if (ui.status === 'done' && ui.results) {
       const d = ui.resultMeta;
       return head(`<button type="button" class="btn btn-outline" data-action="regen">もう一度つくり直す</button>`) +
-        `<p class="muted small">雰囲気：${MOODS[d.mood].label} ／ 長さ：${LENS[d.len]} ／ キーワード：${d.kwApplied ? 'あり' : 'なし'}</p>
+        `<p class="muted small">雰囲気：${MOODS[d.mood].label} ／ 長さ：最大${MAX_REPLY_LEN}文字 ／ キーワード：${d.kwApplied ? 'あり' : 'なし'}</p>
         <div class="replies">${ui.results.map((r, i) => `
           <article class="reply" data-idx="${i}">
             <div class="row row-between" style="gap:8px"><div class="row" style="gap:10px"><span class="badge" aria-hidden="true">${r.tag}</span><strong>${esc(r.title)}</strong>${r.recommended ? '<span class="tag">おすすめ</span>' : ''}</div><span class="muted small" data-count>${r.text.replace(/\n/g, '').length}文字</span></div>
@@ -246,7 +246,6 @@
     $$('#stars .star').forEach((b) => { const on = +b.dataset.n <= d.rating; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(+b.dataset.n === d.rating)); });
     const h = $('#rating-hint'); if (h) h.textContent = RATING_HINT[d.rating - 1];
     $$('[data-action="mood"]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.i === d.mood)));
-    $$('[data-action="len"]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.i === d.len)));
     const low = d.rating <= 3;
     const mn = $('#mood-note'); if (mn) mn.hidden = !(low && (d.mood === 1 || d.mood === 3));
     const kn = $('#kw-note'); if (kn) kn.hidden = !(low && d.useKw);
@@ -266,9 +265,9 @@
     ui.status = 'loading'; ui.copiedIdx = -1; refreshResults();
     try {
       const store = curStore();
-      const res = await window.generateReplies({ store, review: d.review, rating: d.rating, mood: MOODS[d.mood].id, len: d.len, useKw: d.useKw });
+      const res = await window.generateReplies({ store, review: d.review, rating: d.rating, mood: MOODS[d.mood].id, maxLen: MAX_REPLY_LEN, useKw: d.useKw });
       ui.results = res; ui.status = 'done';
-      ui.resultMeta = { mood: d.mood, len: d.len, kwApplied: d.useKw && d.rating >= 4 && !!store.kw[0], rating: d.rating, review: d.review, storeId: store.id };
+      ui.resultMeta = { mood: d.mood, kwApplied: d.useKw && d.rating >= 4 && !!(store.kwArea[0] || store.kwMeo[0]), rating: d.rating, review: d.review, storeId: store.id };
     } catch (e) {
       if (e && e.held) { ui.status = 'held'; ui.hold = e.held; }
       else { ui.status = 'idle'; toast((e && e.userMessage) || '返信案を作成できませんでした。もう一度お試しください。'); }
@@ -288,7 +287,7 @@
     }
     const m = ui.resultMeta;
     if (!state.history.some((h) => h.reply === text && h.review === m.review)) {
-      state.history.unshift({ id: uid(), storeId: m.storeId, date: new Date().toISOString(), rating: m.rating, review: m.review, reply: text, mood: m.mood, len: m.len });
+      state.history.unshift({ id: uid(), storeId: m.storeId, date: new Date().toISOString(), rating: m.rating, review: m.review, reply: text, mood: m.mood });
       state.history = state.history.slice(0, 200); save();
     }
     $$('[data-action="copy"]').forEach((b) => { b.classList.remove('is-done'); $('span', b).textContent = 'この返信をコピー'; });
@@ -331,7 +330,7 @@
     $('#hcount').textContent = `${rows.length}件`;
     $('#hlist').innerHTML = rows.length ? rows.map((h) => `
       <article class="item" data-id="${esc(h.id)}">
-        <div class="meta"><span class="stars-n"><svg viewBox="0 0 24 24" aria-hidden="true">${IC.star}</svg>星${h.rating}</span><span>${esc(storeName(h.storeId))}</span><span>${fmtDate(h.date)}</span><span class="tag tag-soft">${MOODS[h.mood].label}／${LENS[h.len]}</span></div>
+        <div class="meta"><span class="stars-n"><svg viewBox="0 0 24 24" aria-hidden="true">${IC.star}</svg>星${h.rating}</span><span>${esc(storeName(h.storeId))}</span><span>${fmtDate(h.date)}</span><span class="tag tag-soft">${MOODS[h.mood].label}</span></div>
         <p class="muted small" style="overflow-wrap:anywhere">クチコミ：${esc(h.review)}</p>
         <p class="reply-text">${esc(h.reply)}</p>
         <div class="row" style="gap:8px">
@@ -356,7 +355,7 @@
     </div>`;
   }
   function storeTabs() {
-    $('#store-tabs').innerHTML = state.stores.map((s) => `<button type="button" class="store-tab" data-action="sel-store" data-id="${esc(s.id)}" aria-pressed="${s.id === ui.sel}"><strong class="small">${esc(s.name || '（店舗名未入力）')}</strong><small>${esc(s.cat)}／${esc(s.area || '地域未設定')}</small></button>`).join('')
+    $('#store-tabs').innerHTML = state.stores.map((s) => `<button type="button" class="store-tab" data-action="sel-store" data-id="${esc(s.id)}" aria-pressed="${s.id === ui.sel}"><strong class="small">${esc(s.name || '（店舗名未入力）')}</strong><small>${esc(s.cat)}／${esc((s.kwArea && s.kwArea[0]) || '地域未設定')}</small></button>`).join('')
       + `<button type="button" class="btn btn-outline" data-action="add-store" style="min-height:56px;flex:none">${icon('plus')}店舗を追加</button>`;
   }
   function storeForm() {
@@ -367,17 +366,14 @@
       <div class="cols cols-3">
         <div class="field"><label for="f-name">店舗名</label><input class="input" id="f-name" data-f="name" value="${esc(s.name)}" placeholder="例）駅前ビストロ" autocomplete="off"></div>
         <div class="field"><label for="f-cat">カテゴリ</label><select class="select" id="f-cat" data-f="cat">${CATS.map((c) => `<option ${c === s.cat ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
-        <div class="field"><label for="f-area">地域名</label><input class="input" id="f-area" data-f="area" value="${esc(s.area)}" placeholder="例）渋谷" autocomplete="off"></div>
       </div>
       <div class="field"><label for="f-intro">紹介文（お店の特徴・強み）</label><textarea class="textarea" id="f-intro" data-f="intro" rows="4" style="min-height:100px" placeholder="お店の特徴や大切にしていることを書いてください" aria-describedby="intro-h">${esc(s.intro)}</textarea><p class="help" id="intro-h">AIの返信生成に接続すると、返信がお店らしくなるよう参考にします。</p></div>
-      <div class="field"><span class="label" id="kw-l">キーワード（返信に自然に入れたい言葉）</span>
-        <div class="chips" id="kw-list" role="list" aria-labelledby="kw-l"></div>
-        <div class="row" style="gap:8px;flex-wrap:nowrap"><label class="sr-only" for="kw-new">キーワードを追加</label><input class="input" id="kw-new" placeholder="例）ランチ（Enterで追加）" style="flex:1;min-width:0" autocomplete="off"><button type="button" class="btn btn-outline" data-action="add-kw">追加</button></div>
-        <p class="help">先頭のキーワードが、返信の中の一文に使われます。</p></div>
+      ${kwBlock('area', '地域キーワード', '例）渋谷、渋谷駅、道玄坂', '地域を表す言葉（複数）。')}
+      ${kwBlock('meo', 'MEOキーワード', '例）寿司、ランチ、個室', '検索されたい言葉（複数）。')}
+      <p class="help">キーワードは、<strong>口コミに、その言葉が出ているときだけ</strong>、返信に、自然に使われます（書かれていないことを、足すことは、しません）。</p>
       <div class="field"><label for="f-sign">署名（返信の末尾）</label><input class="input" id="f-sign" data-f="sign" value="${esc(s.sign)}" placeholder="例）駅前ビストロ スタッフ一同" autocomplete="off"></div>
       <div class="box" style="gap:16px">
         <fieldset class="field"><legend>返信の雰囲気（初期値）</legend><div class="chips">${MOODS.map((m, i) => `<button type="button" class="chip" data-action="def-mood" data-i="${i}" aria-pressed="${s.mood === i}">${m.label}</button>`).join('')}</div></fieldset>
-        <fieldset class="field"><legend>返信の長さ（初期値）</legend><div class="seg">${LENS.map((l, i) => `<button type="button" data-action="def-len" data-i="${i}" aria-pressed="${s.len === i}">${l}</button>`).join('')}</div></fieldset>
       </div>
       <div class="row row-between"><button type="button" class="btn btn-text" data-action="del-store" style="color:var(--danger)" ${state.stores.length < 2 ? 'disabled' : ''}>${icon('trash')}この店舗を削除</button></div>
     </section>
@@ -386,21 +382,36 @@
       <p class="muted small">このサイトは、ID・パスワードを知っている人だけが、使えます。店舗の設定・履歴は、このブラウザの中だけに、保存されます（別の端末・別のブラウザには、引き継がれません）。</p></section>`;
     kwList();
   }
+  const KW_KINDS = { area: { key: 'kwArea', max: 20 }, meo: { key: 'kwMeo', max: 20 } };
+  function kwBlock(kind, label, ph, help) {
+    return `<div class="field"><span class="label" id="kw-l-${kind}">${label}</span>
+        <div class="chips" id="kw-list-${kind}" role="list" aria-labelledby="kw-l-${kind}"></div>
+        <div class="row" style="gap:8px;flex-wrap:nowrap"><label class="sr-only" for="kw-new-${kind}">${label}を追加</label><input class="input" id="kw-new-${kind}" placeholder="${ph}（Enterで追加）" style="flex:1;min-width:0" autocomplete="off"><button type="button" class="btn btn-outline" data-action="add-kw" data-kind="${kind}">追加</button></div>
+        <p class="help">${help}20個まで。「、」「,」で区切ると、まとめて追加できます。</p></div>`;
+  }
   function kwList() {
     const s = state.stores.find((x) => x.id === ui.sel);
-    $('#kw-list').innerHTML = s.kw.length ? s.kw.map((k, i) => `<span class="kw" role="listitem">${esc(k)}<button type="button" data-action="del-kw" data-i="${i}" aria-label="${esc(k)}を削除">${icon('plus').replace('M12 5v14M5 12h14', 'M6 6l12 12M18 6L6 18')}</button></span>`).join('') : '<span class="muted small">まだありません</span>';
+    for (const kind of Object.keys(KW_KINDS)) {
+      const arr = s[KW_KINDS[kind].key];
+      $('#kw-list-' + kind).innerHTML = arr.length ? arr.map((k, i) => `<span class="kw" role="listitem">${esc(k)}<button type="button" data-action="del-kw" data-kind="${kind}" data-i="${i}" aria-label="${esc(k)}を削除">${icon('plus').replace('M12 5v14M5 12h14', 'M6 6l12 12M18 6L6 18')}</button></span>`).join('') : '<span class="muted small">まだありません</span>';
+    }
   }
   let savedTimer;
   function saved() {
     save(); const el = $('#saved'); if (!el) return;
     el.textContent = '保存しました'; clearTimeout(savedTimer); savedTimer = setTimeout(() => { el.textContent = ''; }, 1800);
   }
-  function addKw() {
-    const inp = $('#kw-new'); const v = inp.value.trim(); const s = state.stores.find((x) => x.id === ui.sel);
-    if (!v) return;
-    if (s.kw.includes(v)) { toast('同じキーワードがすでにあります。'); return; }
-    if (s.kw.length >= 10) { toast('キーワードは10個までです。'); return; }
-    s.kw.push(v); inp.value = ''; kwList(); saved(); inp.focus();
+  function addKw(kind) {
+    const k = KW_KINDS[kind]; if (!k) return;
+    const inp = $('#kw-new-' + kind); const s = state.stores.find((x) => x.id === ui.sel);
+    const items = [...new Set(inp.value.split(/[、，,\n]/).map((x) => x.trim()).filter(Boolean))];   // 区切りで、まとめて、追加できる
+    if (!items.length) return;
+    let added = 0, dup = 0, over = 0;
+    for (const v of items) { if (s[k.key].includes(v)) dup++; else if (s[k.key].length >= k.max) over++; else { s[k.key].push(v); added++; } }
+    inp.value = ''; kwList(); if (added) saved();
+    if (dup) toast('同じキーワードは、追加しませんでした（' + dup + '件）。');
+    if (over) toast('キーワードは' + k.max + '個までです（' + over + '件は、追加できませんでした）。');
+    inp.focus();
   }
 
   function afterRender(name) {
@@ -430,7 +441,6 @@
         break;
       case 'rate': d.rating = +t.dataset.n; syncForm(); break;
       case 'mood': d.mood = +t.dataset.i; syncForm(); break;
-      case 'len': d.len = +t.dataset.i; syncForm(); break;
       case 'regen': runGenerate(); break;
       case 'copy': copyReply(+t.dataset.i, t); break;
       case 'edit': toggleEdit(+t.dataset.i, t); break;
@@ -439,7 +449,7 @@
       case 'hredo': {
         const h = state.history.find((x) => x.id === t.dataset.id);
         if (state.stores.some((s) => s.id === h.storeId)) state.currentStoreId = h.storeId;
-        resetDraft(false); ui.draft.review = h.review; ui.draft.rating = h.rating; ui.draft.mood = h.mood; ui.draft.len = h.len;
+        resetDraft(false); ui.draft.review = h.review; ui.draft.rating = h.rating; ui.draft.mood = h.mood;
         ui.results = null; ui.status = 'idle'; save(); go('reply'); break;
       }
       case 'hdel': {
@@ -456,10 +466,9 @@
           ui.sel = state.currentStoreId; save(); render(false); toast('店舗を削除しました。');
         } break;
       }
-      case 'add-kw': addKw(); break;
-      case 'del-kw': { const s = state.stores.find((x) => x.id === ui.sel); s.kw.splice(+t.dataset.i, 1); kwList(); saved(); break; }
+      case 'add-kw': addKw(t.dataset.kind); break;
+      case 'del-kw': { const s = state.stores.find((x) => x.id === ui.sel); const k = KW_KINDS[t.dataset.kind]; if (k) { s[k.key].splice(+t.dataset.i, 1); kwList(); saved(); } break; }
       case 'def-mood': { const s = state.stores.find((x) => x.id === ui.sel); s.mood = +t.dataset.i; $$('[data-action="def-mood"]').forEach((b) => b.setAttribute('aria-pressed', String(b === t))); saved(); break; }
-      case 'def-len': { const s = state.stores.find((x) => x.id === ui.sel); s.len = +t.dataset.i; $$('[data-action="def-len"]').forEach((b) => b.setAttribute('aria-pressed', String(b === t))); saved(); break; }
     }
   });
 
@@ -484,7 +493,7 @@
     else if (t.id === 'f-cat') { state.stores.find((x) => x.id === ui.sel).cat = t.value; saved(); storeTabs(); }
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && e.target.id === 'kw-new') { e.preventDefault(); addKw(); }
+    if (e.key === 'Enter' && /^kw-new-(area|meo)$/.test(e.target.id)) { e.preventDefault(); addKw(e.target.id.slice(7)); }
     if (e.key === 'Escape' && ui.menu) { ui.menu = false; refreshSwitcher(); $('.switcher-btn').focus(); }
   });
 

@@ -37,7 +37,7 @@ export function ruleHold(body) {
 
 const MSG = { timeout: 'AIの応答が、時間内に返りませんでした。もう一度、お試しください', network: 'AIに、接続できませんでした。通信の状態を、確認して、もう一度、お試しください', bad_response: '応答が、正しく読めませんでした（認証の期限切れの可能性があります。ページを、再読み込みしてください）', invalid_output: 'AIの出力が、指定の形式になりませんでした。もう一度、お試しください', config: 'サーバーの設定が、不足しています。管理者に、連絡してください' };
 
-window.generateReplies = async function ({ store, review, rating, mood, len, useKw }) {
+window.generateReplies = async function ({ store, review, rating, mood, maxLen, useKw }) {
   const body = String(review || '').trim();
   const hold = ruleHold(body);
   if (hold) throw new HoldError({ ...hold, by: 'rule' });
@@ -45,10 +45,11 @@ window.generateReplies = async function ({ store, review, rating, mood, len, use
     review: { star: rating, body },
     store: { name: store.name || '' },
     profile: { tone: TONE[mood] || 'polite', signoff: store.sign || null, ng_words: [] },
-    keywords: useKw ? { '地域': store.area ? [store.area] : [], '商品・メニュー': (store.kw || []).slice(0, 10) } : {},
+    keywords: useKw ? { '地域キーワード': (store.kwArea || []).slice(0, 20), 'MEOキーワード': (store.kwMeo || []).slice(0, 20) } : {},
     facts: store.intro ? [{ id: 'intro', kind: '店舗紹介文', content: String(store.intro).slice(0, 750) }] : [],
-    learning_items: len === 0 ? [{ id: 'len-short', kind: 'length', content: '短め' }] : [],
+    learning_items: [],
     cases: [],
+    max_reply_len: Math.min(500, Number(maxLen) || 500),   // 返信の最大の文字数（既定・上限とも500）。この長さを超えた案だけを、品質検査で、不合格にする
   };
   const rulesAnalysis = analyzeReviewV2({ body, star: rating });
   const r = await runReplyPipeline({ provider, ctx, recorder, rulesAnalysis });

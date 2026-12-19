@@ -18,12 +18,13 @@ if (spawnSync('php', ['-v']).status !== 0) { console.log('php が見つかりま
 const A_OK = (o = {}) => ({ sentiment: 'positive', intent: 'praise', policy: 'praise_specific', summary: 'パスタとスタッフ対応への称賛', topics: ['味・品質', '接客'], specifics: ['パスタ', 'スタッフ'], questions: [], requests: [], issues: [], cautious: false, risk: { severe: false, severe_reasons: [], fact_check_needed: false, fact_check_reasons: [] }, ...o });
 const PLAN = { stance: '感謝を伝え、具体的な言及を受け止める', must_cover: ['パスタ'], must_avoid: ['問いかけ'], needs_confirmation: [], length_hint: 'medium' };
 const REPLIES = { candidates: [{ style: 'specific', body: 'パスタをお楽しみいただけたとのこと、嬉しく存じます。スタッフへのお言葉も、励みになります。ご来店いただき、ありがとうございます。' }, { style: 'concise', body: 'ご来店ありがとうございます。パスタへのお言葉、嬉しく存じます。' }, { style: 'voice', body: 'ありがとうございます。お言葉を頂戴し、大変嬉しく存じます。またのご来店をお待ちしております。' }] };
+const SENT = 'パスタをお楽しみいただけたとのこと、大変嬉しく存じます。'; const LONG = (n) => SENT.repeat(20).slice(0, n);
 const seen = []; let mockMode = 'ok';
 const mock = http.createServer((req, res) => { let b = ''; req.on('data', d => b += d); req.on('end', () => {
   const j = JSON.parse(b || '{}'); seen.push({ key: req.headers['x-goog-api-key'], body: j, url: req.url });
   if (req.headers['x-goog-api-key'] !== KEY) { res.writeHead(403, { 'Content-Type': 'application/json' }); return res.end('{"error":{"code":"forbidden","message":"bad key"}}'); }
   if (mockMode === 'leak') { res.writeHead(500, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: { code: 'api_error', message: 'oops ' + KEY } })); }
-  const out = j.system_instruction === SYSTEM_ANALYZE ? A_OK(mockMode === 'ai_severe' ? { risk: { severe: true, severe_reasons: ['健康被害の訴え'], fact_check_needed: false, fact_check_reasons: [] } } : {}) : j.system_instruction === SYSTEM_PLAN ? PLAN : REPLIES;
+  const out = j.system_instruction === SYSTEM_ANALYZE ? A_OK(mockMode === 'ai_severe' ? { risk: { severe: true, severe_reasons: ['健康被害の訴え'], fact_check_needed: false, fact_check_reasons: [] } } : {}) : j.system_instruction === SYSTEM_PLAN ? PLAN : mockMode === 'len300' ? { candidates: ['specific', 'concise', 'voice'].map(style => ({ style, body: LONG(300) })) } : mockMode === 'len501' ? { candidates: ['specific', 'concise', 'voice'].map(style => ({ style, body: LONG(501) })) } : REPLIES;
   res.writeHead(200, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify({ status: 'completed', steps: [{ type: 'model_output', content: [{ type: 'text', text: JSON.stringify(out) }] }], usage: { total_input_tokens: 100, total_output_tokens: 50, total_thought_tokens: 0, total_tokens: 150 } }));
 }); }).listen(MOCK_PORT, '127.0.0.1');
@@ -77,8 +78,8 @@ try {
   globalThis.window = {};
   const realFetch = globalThis.fetch; globalThis.fetch = (u, o = {}) => realFetch(/^https?:/.test(String(u)) ? u : `${BASE}/${u}`, { ...o, headers: { ...(o.headers || {}), Authorization: AUTH } });
   const mod = await import(pathToFileURL(path.join(M1, 'site/js/real_generate.mjs')).href);
-  const store = { name: '架空カフェ', area: '渋谷', kw: ['ランチ', 'パスタ'], intro: '渋谷の小さなカフェ。', sign: 'またのご来店をお待ちしております。' };
-  const gen = (review, rating = 5, extra = {}) => window.generateReplies({ store, review, rating, mood: 'polite', len: 1, useKw: true, ...extra });
+  const store = { name: '架空カフェ', kwArea: ['渋谷', '渋谷駅'], kwMeo: ['ランチ', 'パスタ'], intro: '渋谷の小さなカフェ。', sign: 'またのご来店をお待ちしております。' };
+  const gen = (review, rating = 5, extra = {}) => window.generateReplies({ store, review, rating, mood: 'polite', maxLen: 500, useKw: true, ...extra });
   const r1 = await gen('ランチのパスタがとても美味しかったです。スタッフの方も親切でした。');
   rec('通し：分析→方針→生成→品質検査を通り、3案（A・B・C）が、返る。Geminiは、3回（分析・方針・生成）', Array.isArray(r1) && r1.length === 3 && r1.map(x => x.tag).join('') === 'ABC' && r1.every(x => x.text && x.title) && seen.length === 3, JSON.stringify([r1.length, seen.length]));
   rec('3回の呼び出しに、APIキーは、ブラウザから、送られていない（中継が、付ける）。ブラウザの要求に、指示・モデルは、含まれない', seen.every(s => s.key === KEY));
@@ -93,6 +94,14 @@ try {
   reset(); secrets({ daily_limit: 1 }); await call({ task: 'analyze', input: 'x' }); seen.length = 0;
   const qe = await gen('また来たいです。').then(() => null, e => e);
   rec('上限に達したとき：画面に出せる、分かりやすいメッセージ（UserError）。再試行で、上限を、使い切らない', qe && qe.userMessage && /上限|多く|停止/.test(qe.userMessage) && !/Gemini API エラー/.test(qe.userMessage) && seen.length === 0, JSON.stringify(qe && qe.userMessage));
+  // ---- 返信の最大の文字数（500字）----
+  reset(); secrets(); mockMode = 'len300';
+  const r300 = await gen('パスタが美味しかったです。').then(x => x, e => e);
+  rec('最大500字：短い口コミ（13字）に対し、300字の返信案も、合格し、表示される（従来の短い上限（120字）では、不合格だった長さ）', Array.isArray(r300) && r300.length === 3 && r300.every(x => x.text.length === 300 && !x.warn), r300 instanceof Error ? r300.message : JSON.stringify(r300 && r300.map && r300.map(x => [x.text.length, x.warn])));
+  reset(); mockMode = 'len501';
+  const r501 = await gen('パスタが美味しかったです。').then(x => x, e => e);
+  rec('最大500字：501字の案は、不合格。作り直しても、通らなければ、人の対応（UserError）。上限を、超える案を、出さない', r501 instanceof Error && !!r501.userMessage && seen.length === 4, r501 instanceof Error ? r501.userMessage + ' calls=' + seen.length : 'ok?');
+  mockMode = 'ok';
   globalThis.fetch = realFetch;
 } catch (e) { rec('例外なく完了する', false, e.stack); }
 finally { php.kill(); mock.close(); try { fs.rmSync(T, { recursive: true, force: true }); } catch {} }

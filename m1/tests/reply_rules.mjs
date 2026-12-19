@@ -44,4 +44,7 @@ rec('文量の上限：称賛・情報が少ない＝max(120, 口コミの3倍)�
 { const rv = { body: 'パスタが美味しかったです。', star: 5 }, an = analyzeReviewV2(rv); const mk = (n) => 'ご来店いただき、ありがとうございます。' + 'パスタをお楽しみいただけたとのこと、嬉しく存じます。'.repeat(Math.ceil((n - 19) / 25)).slice(0, n - 19);
   const okc = checkCandidate({ body: mk(100), review: rv, analysis: an, profile: {}, facts: [], learning_items: [], approach: 'specific' }), ngc = checkCandidate({ body: mk(150), review: rv, analysis: an, profile: {}, facts: [], learning_items: [], approach: 'specific' });
   rec('文量：短い口コミ（13字）に対する、100字の返信は、合格。150字（上限120字超）は、安全性の不合格（長すぎ）', !okc.safety.issues.some(x => /文量/.test(x)) && ngc.safety.issues.some(x => /文量が長すぎ/.test(x)), JSON.stringify([okc.safety.issues, ngc.safety.issues])); }
+{ const rv = { body: 'パスタが美味しかったです。', star: 5 }, an = analyzeReviewV2(rv); const body = (n) => 'ご来店いただき、ありがとうございます。パスタをお楽しみいただけたとのこと、嬉しく存じます。'.repeat(20).slice(0, n);
+  const len = (n, m) => checkCandidate({ body: body(n), review: rv, analysis: an, profile: {}, facts: [], learning_items: [], approach: 'specific', maxReplyLen: m }).safety.issues.some(x => /文量が長すぎ/.test(x));
+  rec('最大の文字数の指定（最大500字）：指定すると、その上限だけが、不合格の基準（500字は、合格・501字は、不合格）。指定なしは、従来どおり（短い口コミに、150字は、不合格）。800の指定でも、500が、上限', !len(500, 500) && len(501, 500) && !len(300, 500) && len(150, null) && replyLengthLimit({ policy: 'praise_specific', reviewLen: 13, maxLen: 500 }) === 500 && replyLengthLimit({ policy: 'praise_specific', reviewLen: 13, maxLen: 800 }) === 500); }
 console.log(`${res.filter(Boolean).length}/${res.length}`); process.exit(res.every(Boolean) ? 0 : 1);

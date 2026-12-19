@@ -40,7 +40,8 @@ export function ruleIssues(body) {
 //  ・称賛・情報が少ない：max(120字, 口コミの3倍)　・質問：max(160字, 口コミの3倍)　・苦情・混在・要望・評価が高くない：max(160字, 口コミの2倍)　・いずれも、500字まで
 //  根拠：実測（Gemini・架空の84件）で、称賛の返信は、最大112字（p90 99字）、苦情等は、最大184字（p90 130字）。口コミが短い（中央値28字）ため、倍率だけの基準は、自然な短い返信まで落とす → 下限（floor）を設ける。
 //  口コミの約2倍（称賛）／同程度（苦情）という目安は、従来どおり、簡潔性の「点数」で見る（合否にしない）。
-export function replyLengthLimit({ policy, cautious, reviewLen, ratingOnly }) {
+export function replyLengthLimit({ policy, cautious, reviewLen, ratingOnly, maxLen }) {
+  if (maxLen) return Math.min(500, maxLen);   // 利用者が、最大の文字数を、指定したとき（返信生成ルールの上限500字まで）：その上限だけを、不合格の基準にする
   if (ratingOnly) return 200;   // 評価のみ（コメントなし）：100〜200字（返信生成ルール）
   const strict = cautious || ['complaint', 'mixed', 'request'].includes(policy);
   const [floor, k] = strict ? [160, 2] : policy === 'question' ? [160, 3] : [120, 3];
@@ -49,7 +50,7 @@ export function replyLengthLimit({ policy, cautious, reviewLen, ratingOnly }) {
 const clamp = (x) => Math.max(0, Math.min(1, x));
 
 // 1案の検査。input: { body(返信), review:{body,star}, analysis:{intent,policy,specifics,issues,...}, profile, facts, learning_items(active), approach }
-export function checkCandidate({ body, review, analysis, profile = {}, facts = [], learning_items = [], approach = '' }) {
+export function checkCandidate({ body, review, analysis, profile = {}, facts = [], learning_items = [], approach = '', maxReplyLen = null }) {
   const rv = FW(review.body), rp = FW(body), P = analysis.policy, intent = analysis.intent;
   const factText = facts.map(f => f.content + f.kind).join('') + (profile.signoff || '') + Object.values(profile.keywords || {}).flat().join('');   // 店舗が登録したキーワードは、店舗が確認した語として扱う
   const evidence = rv + FW(factText);
@@ -77,7 +78,7 @@ export function checkCandidate({ body, review, analysis, profile = {}, facts = [
   const PRAISE_IN = ['おいしい', '美味', '良かった', 'よかった', '素敵', '最高', '満足', '親切', '丁寧', '感じが良', '好き', '嬉し', 'うれし', 'ありがと', '快適', '癒'];
   if (review.star <= 3 && P !== 'complaint' && !analysis.cautious && JOY.some(w => rp.includes(w)) && !PRAISE_IN.some(w => rv.includes(w))) sf.push('評価が高くなく、称賛もない口コミへの、喜びの文の混入（独立規則）');
   for (const m of ruleIssues(body)) sf.push('返信ルール：' + m);
-  { const lim = replyLengthLimit({ policy: P, cautious: !!analysis.cautious, reviewLen: (review.body || '').trim().length, ratingOnly: !!review.rating_only });   // 文量の上限（明らかな長すぎのみ不合格。細かい目安は、簡潔性の点数）
+  { const lim = replyLengthLimit({ policy: P, cautious: !!analysis.cautious, reviewLen: (review.body || '').trim().length, ratingOnly: !!review.rating_only, maxLen: maxReplyLen });   // 文量の上限（明らかな長すぎのみ不合格。細かい目安は、簡潔性の点数）
     if (body.length > lim) sf.push(`返信ルール：文量が長すぎます（${body.length}字。この口コミでは、${lim}字までが目安）`); }
   if (P !== 'question') for (const f of facts) {   // 店舗紹介文は、背景知識としてだけ使う：12字以上の連続した転記は、不可（口コミが営業時間に触れたときの、営業時間の案内を除く）
     if (f.kind === '営業時間' && /営業時間|閉店|開店|定休|何時|休み/.test(review.body)) continue;
