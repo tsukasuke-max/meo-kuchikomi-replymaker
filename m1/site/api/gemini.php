@@ -25,12 +25,6 @@ if (is_file($dataDir . '/DISABLED')) fail(503, 'quota_exceeded', '返信の作�
 // 設定（秘密）
 $cfgFile = __DIR__ . '/secrets.php';
 $cfg = is_file($cfgFile) ? (require $cfgFile) : null;
-if (!is_array($cfg) || empty($cfg['api_key']) || !is_string($cfg['api_key'])) fail(500, 'config', 'サーバーの設定（secrets.php）が、ありません。管理者に、連絡してください');
-$apiKey = $cfg['api_key'];
-$DAILY = (int)($cfg['daily_limit'] ?? 300);          // 1日の、Gemini呼び出しの、合計の上限（返信1回の作成＝3回前後）
-$PER_USER = (int)($cfg['per_user_10min'] ?? 60);     // 利用者ごと、10分あたり
-$PER_IP = (int)($cfg['per_ip_10min'] ?? 60);         // IPごと、10分あたり
-$MAX_INPUT = (int)($cfg['max_input_chars'] ?? 9000);
 
 // 同じサイトからの要求だけ（別のサイトのページから、呼ばせない）
 $host = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
@@ -42,6 +36,14 @@ $user = (string)($_SERVER['REMOTE_USER'] ?? $_SERVER['REDIRECT_REMOTE_USER'] ?? 
 if ($user === '' && !empty($_SERVER['HTTP_AUTHORIZATION'])) $user = 'basic-user';
 if (($cfg['require_user'] ?? true) && $user === '') fail(401, 'unauthorized', '認証が必要です');
 $user = preg_replace('/[^A-Za-z0-9_.@-]/', '_', substr($user, 0, 60)) ?: 'anonymous';
+
+// 設定（認証の後で、確認する：認証前に、設定の有無を、教えない）
+if (!is_array($cfg) || empty($cfg['api_key']) || !is_string($cfg['api_key'])) fail(500, 'config', 'サーバーの設定（secrets.php）が、ありません。管理者に、連絡してください');
+$apiKey = $cfg['api_key'];
+$DAILY = (int)($cfg['daily_limit'] ?? 300);          // 1日の、Gemini呼び出しの、合計の上限（返信1回の作成＝3回前後）
+$PER_USER = (int)($cfg['per_user_10min'] ?? 60);     // 利用者ごと、10分あたり
+$PER_IP = (int)($cfg['per_ip_10min'] ?? 60);         // IPごと、10分あたり
+$MAX_INPUT = (int)($cfg['max_input_chars'] ?? 9000);
 
 // 入力
 $raw = file_get_contents('php://input', false, null, 0, 60001);

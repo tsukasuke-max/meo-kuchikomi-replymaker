@@ -70,7 +70,7 @@ try {
   rec('停止スイッチ（_data/DISABLED）：作ると、すぐ、止まる（503）。Geminiは、呼ばれない', (await call({ task: 'analyze', input: 'x' })).status === 503 && seen.length === 0);
   fs.rmSync(path.join(T, 'api', '_data', 'DISABLED'));
   // 設定なし
-  fs.rmSync(path.join(T, 'api', 'secrets.php')); rec('secrets.php がないとき：500（config）。内容を、外に出さない', (await call({ task: 'analyze', input: 'x' })).status === 500); secrets();
+  fs.rmSync(path.join(T, 'api', 'secrets.php')); rec('secrets.php がないとき：認証ありは500（config）。**認証なしは、401**（設定の有無を、認証前に、教えない）', (await call({ task: 'analyze', input: 'x' })).status === 500 && (await call({ task: 'analyze', input: 'x' }, { auth: null })).status === 401); secrets();
 
   // ---- ブラウザ側の返信生成（Nodeで、同じモジュールを、動かす）----
   reset();
