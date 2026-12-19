@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>診断（口コミ返信メーカー）</title>
+<style>
+  body { font-family: system-ui, "Noto Sans JP", sans-serif; max-width: 46rem; margin: 1.5rem auto; padding: 0 1rem; line-height: 1.6; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+  th, td { border: 1px solid #ccc; padding: .4rem .6rem; text-align: left; vertical-align: top; font-size: .95rem; }
+  .ok { color: #0a6b3a; font-weight: 700; } .ng { color: #b3261e; font-weight: 700; }
+  button { font-size: 1rem; padding: .6rem 1rem; margin: .3rem .3rem .3rem 0; }
+  pre { background: #f4f4f4; padding: .6rem; overflow: auto; font-size: .85rem; }
+</style>
+</head>
+<body>
+<h1>診断</h1>
+<p>サーバーに置いたファイルの組み合わせと、AIへの接続を、確認します。口コミの内容は、送りません。結果の表を、そのまま、教えてください（秘密は、含まれません）。</p>
+<p><button id="run">ファイルと画面の確認を、実行</button> <button id="ai">AIへの接続も、試す（Geminiを、1回、呼びます。約0.001ドル）</button></p>
+<table><thead><tr><th>確認</th><th>結果</th><th>詳細</th></tr></thead><tbody id="rows"></tbody></table>
+<p><a href="./">口コミ返信メーカーへ戻る</a></p>
+<script src="js/diag.js"></script>
+</body>
+</html>
