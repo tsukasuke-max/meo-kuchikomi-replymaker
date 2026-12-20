@@ -76,7 +76,7 @@ function buildSecrets() {
   const kf = cfg.geminiKeyFile || path.join(M1_HOME, 'gemini_api_key.txt');
   if (!fs.existsSync(kf)) die(`APIキーのファイルが、ありません：${kf}`);
   const key = fs.readFileSync(kf, 'utf8').trim();
-  if (!/^[A-Za-z0-9_\-]{20,100}$/.test(key)) die('APIキーの形式が、想定と違います（英数字・- ・_ のみ、20〜100文字）。ファイルの中身を、確認してください');
+  if (!/^[A-Za-z0-9_.\-]{20,100}$/.test(key)) die('APIキーの形式が、想定と違います（英数字・- ・_ ・. のみ、20〜100文字）。ファイルの中身を、確認してください');
   const o = { daily_limit: 150, per_user_10min: 60, per_ip_10min: 60, max_input_chars: 9000, require_user: true, ...(cfg.secrets || {}) };
   const num = (v, d) => (Number.isInteger(v) && v >= 0 && v < 100000 ? v : d);
   return `<?php\n// 自動生成（scripts/deploy_site.mjs --secrets）。手で、編集しても、次の --secrets で、上書きされる\nreturn [\n    'api_key' => '${key}',\n    'daily_limit' => ${num(o.daily_limit, 150)},\n    'per_user_10min' => ${num(o.per_user_10min, 60)},\n    'per_ip_10min' => ${num(o.per_ip_10min, 60)},\n    'max_input_chars' => ${num(o.max_input_chars, 9000)},\n    'require_user' => ${o.require_user === false ? 'false' : 'true'},\n];\n`;
