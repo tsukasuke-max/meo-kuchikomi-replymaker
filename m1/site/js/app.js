@@ -215,7 +215,7 @@
         <div class="box">
           <label class="check"><input type="checkbox" id="usekw" ${d.useKw ? 'checked' : ''}>地域キーワード・MEOキーワードを自然に入れる</label>
           <div class="row" style="gap:6px"><span class="muted small">店舗設定から：</span>${kwTags || '<span class="muted small">未設定</span>'}<a class="small" href="#/settings">編集</a></div>
-          <p class="help" id="kw-note" hidden>低評価のクチコミには、キーワードを入れません。</p>
+          <p class="help" id="kw-note" hidden>低評価のクチコミでは、お詫びのあとの最後に、控えめに、1文だけ入れます。</p>
         </div>
         <button class="btn btn-primary btn-lg" type="submit" id="gen-btn">${icon('spark')}返信を3件つくる</button>
       </form>
@@ -273,7 +273,7 @@
       const store = curStore();
       const res = await window.generateReplies({ store, review: d.review, rating: d.rating, mood: MOODS[d.mood].id, maxLen: MAX_REPLY_LEN, useKw: d.useKw });
       ui.results = res; ui.status = 'done'; ui.factCheck = res.factCheck || null;
-      ui.resultMeta = { mood: d.mood, kwApplied: d.useKw && d.rating >= 4 && !!(store.kwArea[0] || store.kwMeo[0]), rating: d.rating, review: d.review, storeId: store.id };
+      ui.resultMeta = { mood: d.mood, kwApplied: d.useKw && !!(store.kwArea[0] || store.kwMeo[0]), rating: d.rating, review: d.review, storeId: store.id };
     } catch (e) {
       if (e && e.held) { ui.status = 'held'; ui.hold = e.held; }
       else { ui.status = 'idle'; if (!(e && e.userMessage)) console.error('返信の作成で、予期しないエラー：', e); toast((e && e.userMessage) || ('返信案を作成できませんでした（原因：' + String((e && (e.name + '：' + e.message)) || '不明').slice(0, 140) + '）。もう一度お試しください。')); }
