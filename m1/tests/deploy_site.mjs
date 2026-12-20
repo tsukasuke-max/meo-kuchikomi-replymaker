@@ -42,6 +42,17 @@ try {
   rec('送ってはいけないものは、サーバーに、ない（secrets.php・利用者のデータ・README・package.json・zip）。api/_data/.htaccess は、ある', !rexists('api/secrets.php') && !rexists('api/_data/rate.json') && !rexists('api/_data/state-x.json') && !rexists('README_設置手順.md') && !rexists('package.json') && !rexists('x.zip') && rexists('api/_data/.htaccess'));
   rec('サーバーの範囲の外（メインサイト・関係のないファイル）は、変わらない', fs.readFileSync(path.join(ROOT, '/poncha/public_html/other-site.txt'), 'utf8') === 'メインサイト（触れてはいけない）' && rexists('unrelated.txt'));
   rec('出力に、パスワードが、含まれない', !go.out.includes(PW) && !dry.out.includes(PW));
+  // ---- --secrets：APIキーの設定を、作って、置く ----
+  const KEYF = path.join(T, 'key.txt'); fs.writeFileSync(KEYF, 'AIzaSyTEST-KEY_abcdefghijklmnopqrstuvwxyz012345\n');
+  fs.writeFileSync(CFG, JSON.stringify({ host: '127.0.0.1', port: PORT, user: USER, passwordFile: PWF, remoteDir: REMOTE, geminiKeyFile: KEYF, secrets: { daily_limit: 77 } }));
+  rec('普段の送信（--secrets なし）では、api/secrets.php に、触れない（作らない）', !rexists('api/secrets.php'));
+  const sec = await run('--go', '--secrets');
+  const sp = rexists('api/secrets.php') ? fs.readFileSync(path.join(ROOT, REMOTE, 'api/secrets.php'), 'utf8') : '';
+  rec('--secrets：キーのファイルから、api/secrets.php を、作って、置く（キー・上限の設定が、入る）。出力に、キーを、出さない', sec.code === 0 && /^<\?php/.test(sp) && sp.includes("'api_key' => 'AIzaSyTEST-KEY_abcdefghijklmnopqrstuvwxyz012345'") && sp.includes("'daily_limit' => 77") && !sec.out.includes('AIzaSyTEST') && /送信済み api\/secrets\.php/.test(sec.out), sec.out.slice(-250));
+  fs.writeFileSync(KEYF, "bad'key\n");
+  const secBad = await run('--go', '--secrets');
+  rec('APIキーの形式が、不正（引用符など）：置かない。サーバーの、既存の secrets.php は、変わらない', secBad.code !== 0 && /形式が、想定と違います/.test(secBad.out) && fs.readFileSync(path.join(ROOT, REMOTE, 'api/secrets.php'), 'utf8') === sp);
+  fs.rmSync(path.join(ROOT, REMOTE, 'api/secrets.php')); fs.writeFileSync(CFG, JSON.stringify({ host: '127.0.0.1', port: PORT, user: USER, passwordFile: PWF, remoteDir: REMOTE }));
   const again = await run('--go');
   rec('2回目：変更がないので、何も、送らない', again.code === 0 && /送る：0件/.test(again.out) && /送信 0件/.test(again.out), again.out.slice(0, 200));
   fs.appendFileSync(path.join(SITE, 'js/app.js'), '\n// 試験用の変更\n');

@@ -4,6 +4,7 @@
 //     node scripts/deploy_site.mjs --go         ← 変わったファイルだけを、アップロード
 //     node scripts/deploy_site.mjs --go --force ← すべてのファイルを、アップロード
 //     node scripts/deploy_site.mjs --go --prune ← さらに、使わなくなったファイル（以前に送ったもの・旧い .mjs）を、サーバーから削除
+//     node scripts/deploy_site.mjs --go --secrets ← さらに、api/secrets.php（APIキーの設定）を、作って、置く。キーは、<M1_HOME>/gemini_api_key.txt（または、設定の geminiKeyFile）から、読む。画面・記録には、出さない。普段の送信では、secrets.php には、触れない
 //   設定：<M1_HOME>/deploy_site.json（リポジトリの外。Gitに入れない）
 //     { "host": "svXXXX.xserver.jp", "port": 21, "user": "FTPアカウント名", "passwordFile": "C:/Users/info/m1dev/deploy_ftp_password.txt", "remoteDir": "/poncha-yumikuri.com/public_html/kuchikomi-reply.poncha-yumikuri.com" }
 //   パスワードは、別のファイル（passwordFile）に、1行で、書く。表示・ログには、出さない。
@@ -12,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { Readable } from 'node:stream';
 import { Client } from 'basic-ftp';
 import { M1_HOME } from '../config.mjs';
 
@@ -21,7 +23,7 @@ const flag = (n) => process.argv.includes('--' + n);
 const SITE = arg('site') ? path.resolve(arg('site')) : path.join(D, '..', 'site');
 const CONFIG = arg('config') || path.join(M1_HOME, 'deploy_site.json');
 const MANIFEST = arg('manifest') || path.join(M1_HOME, 'deploy_site_manifest.json');
-const GO = flag('go'), FORCE = flag('force'), PRUNE = flag('prune');
+const GO = flag('go'), FORCE = flag('force'), PRUNE = flag('prune'), SECRETS = flag('secrets');
 const die = (m) => { console.error(m); process.exit(1); };
 
 // 送らないもの
@@ -69,6 +71,17 @@ const insecure = process.env.M1_DEPLOY_INSECURE_FOR_TEST === '1';   // 試験用
 const BASE_DIR = cfg.remoteDir.replace(/\/$/, '');   // chrooted のときは、空
 const remote = (rel) => { const p = `${BASE_DIR}/${rel}`; if (!p.startsWith(BASE_DIR + '/') || rel.includes('..') || rel.startsWith('/')) die('サーバーの、範囲の外です：' + rel); return p; };
 
+// api/secrets.php の内容を、メモリの中で、作る（ファイルに、書き出さない）。キーの形式を、確認する（引用符・改行などの混入で、PHPが、壊れるのを防ぐ）
+function buildSecrets() {
+  const kf = cfg.geminiKeyFile || path.join(M1_HOME, 'gemini_api_key.txt');
+  if (!fs.existsSync(kf)) die(`APIキーのファイルが、ありません：${kf}`);
+  const key = fs.readFileSync(kf, 'utf8').trim();
+  if (!/^[A-Za-z0-9_\-]{20,100}$/.test(key)) die('APIキーの形式が、想定と違います（英数字・- ・_ のみ、20〜100文字）。ファイルの中身を、確認してください');
+  const o = { daily_limit: 150, per_user_10min: 60, per_ip_10min: 60, max_input_chars: 9000, require_user: true, ...(cfg.secrets || {}) };
+  const num = (v, d) => (Number.isInteger(v) && v >= 0 && v < 100000 ? v : d);
+  return `<?php\n// 自動生成（scripts/deploy_site.mjs --secrets）。手で、編集しても、次の --secrets で、上書きされる\nreturn [\n    'api_key' => '${key}',\n    'daily_limit' => ${num(o.daily_limit, 150)},\n    'per_user_10min' => ${num(o.per_user_10min, 60)},\n    'per_ip_10min' => ${num(o.per_ip_10min, 60)},\n    'max_input_chars' => ${num(o.max_input_chars, 9000)},\n    'require_user' => ${o.require_user === false ? 'false' : 'true'},\n];\n`;
+}
+const secretsPhp = SECRETS ? buildSecrets() : null;
 const c = new Client(60000);
 let sent = 0, failed = 0, removed = 0;
 try {
@@ -85,6 +98,16 @@ try {
       if (size !== fs.statSync(path.join(SITE, rel)).size) throw new Error(`サイズが、一致しません（送信 ${fs.statSync(path.join(SITE, rel)).size}／サーバー ${size}）`);
       old[rel] = hashes[rel]; sent++; console.log('  送信済み ' + rel);
     } catch (e) { failed++; console.error(`  失敗 ${rel}：${e.message}`); }
+  }
+  if (SECRETS) {
+    const dest = remote('api/secrets.php');
+    try {
+      await c.ensureDir(path.posix.dirname(dest)); await c.cd('/');
+      await c.uploadFrom(Readable.from([Buffer.from(secretsPhp, 'utf8')]), dest);
+      const size = await c.size(dest); if (size !== Buffer.byteLength(secretsPhp)) throw new Error('サイズが、一致しません');
+      try { await c.send('SITE CHMOD 600 ' + dest); } catch { /* 権限の変更ができないサーバーも、ある */ }
+      sent++; console.log('  送信済み api/secrets.php（APIキーの設定。内容は、表示しません）');
+    } catch (e) { failed++; console.error('  失敗 api/secrets.php：' + String(e.message).split(secretsPhp.match(/'api_key' => '([^']+)'/)[1]).join('[key]')); }
   }
   if (PRUNE) {
     for (const rel of [...new Set([...stale, ...LEGACY])].filter(r => !PROTECTED.includes(r))) {
