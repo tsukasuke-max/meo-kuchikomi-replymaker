@@ -24,6 +24,19 @@ const recorder = createUsageRecorder({ pricing: { models: {} } });
 
 const TONE = { polite: 'polite', friendly: 'friendly', calm: 'polite', lively: 'friendly' };
 const TITLE = { specific: '個別対応型', concise: '簡潔型', voice: '店舗らしさ型' };
+// 中継・AIからの、エラーを、画面に出せる文言にする（秘密は、含まれない：中継が、日本語の定型文を、返す）
+function apiMessage(err) {
+  const m = String(err.message || '');
+  const http = (/HTTP (\d{3})/.exec(m) || [])[1];
+  const body = m.replace(/^Gemini API エラー（[^）]*）：/, '').slice(0, 160);
+  if (/上限|停止中|短時間/.test(m)) return body;
+  if (http === '401' || /認証が必要/.test(m)) return '認証が切れたか、サーバーが、利用者名を、確認できていません。ページを、再読み込みして、ID・パスワードを、入力し直してください（続く場合は、診断ページ diag.html で、確認）';
+  if (http === '403') return '許可されていません（' + body + '）';
+  if (http === '500' && /設定|_data|secrets/.test(m)) return 'サーバーの設定の問題です（' + body + '）。診断ページ diag.html を、確認してください';
+  if (http === '502' || err.kind === 'network') return 'サーバーから、AIへ、つながりませんでした。少し、待って、もう一度、お試しください';
+  if (http === '400' || http === '404' || http === '413') return 'リクエストが、受け付けられませんでした（HTTP ' + http + '：' + body + '）';
+  return 'AIの処理に失敗しました（' + (http ? 'HTTP ' + http + '：' : '') + (body || err.kind || '不明') + '）。もう一度、お試しください';
+}
 export class HoldError extends Error { constructor(hold) { super('hold'); this.held = hold; } }
 export class UserError extends Error { constructor(m) { super(m); this.userMessage = m; } }
 
@@ -54,7 +67,7 @@ window.generateReplies = async function ({ store, review, rating, mood, maxLen, 
   const rulesAnalysis = analyzeReviewV2({ body, star: rating });
   const r = await runReplyPipeline({ provider, ctx, recorder, rulesAnalysis });
   if (r.status === 'held') throw new HoldError({ kind: r.hold.reason_code.includes('severe') ? 'severe' : 'fact', reason: (r.hold.reasons || []).join('、') || 'AIが、重大・事実確認が必要な内容と判断しました', by: 'ai' });
-  if (r.status === 'ai_error') { const e = new UserError(MSG[r.error.kind] || (r.error.message && /上限|停止中|短時間/.test(r.error.message) ? r.error.message.replace(/^Gemini API エラー（[^）]*）：/, '') : 'AIの処理に失敗しました。もう一度、お試しください')); e.detail = r.error; throw e; }
+  if (r.status === 'ai_error') { const e = new UserError(MSG[r.error.kind] || (apiMessage(r.error))); e.detail = r.error; throw e; }
   if (r.status === 'needs_human') throw new UserError('AIが作った返信案が、品質検査に通りませんでした。もう一度、お試しください（通らないときは、返信を、直接、書いてください）');
   const order = r.candidates.map((c, i) => ({ c, i })).sort((a, b) => (b.c.gatePass - a.c.gatePass) || (a.i - b.i));
   return order.map(({ c, i }, k) => ({
