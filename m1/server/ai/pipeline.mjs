@@ -22,8 +22,10 @@ export async function runReplyPipeline({ provider, ctx, recorder, rulesAnalysis 
   try { const r = await provider.analyzeReview(ctx); rec(r.meta); ({ analysis, escalated } = escalate(r.value, rulesAnalysis)); }
   catch (e) { return fail('analyze', e); }
 
+  if (ctx.force_fact_check_reasons && !(analysis.risk || {}).fact_check_needed) analysis = { ...analysis, risk: { ...(analysis.risk || {}), fact_check_needed: true, fact_check_reasons: ctx.force_fact_check_reasons } };   // 規則（語句）が、事実確認と見たとき：AIの判定に、足す（外さない）
   const risk = analysis.risk || {};
-  if (risk.severe || risk.fact_check_needed) {   // 重大・事実確認：返信案を作らず、保留（人の判断）
+  const factOnly = !risk.severe && risk.fact_check_needed && ctx.allow_fact_check_reply === true;   // 静的サイト：事実確認だけなら、事実に踏み込まない返信案を作り、「要確認」を付ける
+  if (risk.severe || (risk.fact_check_needed && !factOnly)) {   // 重大・事実確認：返信案を作らず、保留（人の判断）
     const code = risk.severe ? 'ai_flag:severe' : 'ai_flag:fact_check';
     return { status: 'held', hold: { reason_code: code, reasons: risk.severe ? risk.severe_reasons : risk.fact_check_reasons }, analysis, escalated, usage_events: events };
   }
@@ -45,5 +47,5 @@ export async function runReplyPipeline({ provider, ctx, recorder, rulesAnalysis 
     feedback = [...new Set(chk.results.flatMap(r => [...r.factuality.issues, ...r.safety.issues]))];   // 全案が不合格：指摘を添えて、1回だけ、作り直す
   }
   const ok = attemptResult.candidates.some(c => c.gatePass);
-  return { status: ok ? 'ok' : 'needs_human', analysis, plan, escalated, ...attemptResult, usage_events: events };
+  return { status: ok ? 'ok' : 'needs_human', analysis, plan, escalated, ...attemptResult, fact_check: factOnly ? { reasons: risk.fact_check_reasons || [] } : null, usage_events: events };
 }

@@ -44,7 +44,6 @@ export class UserError extends Error { constructor(m) { super(m); this.userMessa
 export function ruleHold(body) {
   const codes = [...new Set(SEVERE_RULES.filter(r => body.includes(r.keyword)).map(r => r.code))];
   if (codes.length) return { kind: 'severe', reason: '重大な内容（健康被害・法的な問題・個人への攻撃など）に当たる語句が、含まれています' };
-  if (FACT_CHECK_WORDS.some(w => body.includes(w))) return { kind: 'fact', reason: '店舗にしか分からない事実（営業時間・価格・アレルギーなど）の確認が、必要な語句が、含まれています' };
   return null;
 }
 
@@ -64,16 +63,23 @@ window.generateReplies = async function ({ store, review, rating, mood, maxLen, 
     cases: [],
     max_reply_len: Math.min(500, Number(maxLen) || 500),   // 返信の最大の文字数（既定・上限とも500）。この長さを超えた案だけを、品質検査で、不合格にする
   };
+  const factWord = FACT_CHECK_WORDS.some(w => body.includes(w));   // 事実確認の語句：保留にせず、返信案は作る（事実に踏み込まない）
+  ctx.allow_fact_check_reply = true;
+  if (factWord) ctx.force_fact_check_reasons = ['店舗にしか分からない事実（営業時間・価格・アレルギーなど）に関わる語句が、含まれています'];
   const rulesAnalysis = analyzeReviewV2({ body, star: rating });
   const r = await runReplyPipeline({ provider, ctx, recorder, rulesAnalysis });
   if (r.status === 'held') throw new HoldError({ kind: r.hold.reason_code.includes('severe') ? 'severe' : 'fact', reason: (r.hold.reasons || []).join('、') || 'AIが、重大・事実確認が必要な内容と判断しました', by: 'ai' });
   if (r.status === 'ai_error') { const e = new UserError(MSG[r.error.kind] || (apiMessage(r.error))); e.detail = r.error; throw e; }
   if (r.status === 'needs_human') throw new UserError('AIが作った返信案が、品質検査に通りませんでした。もう一度、お試しください（通らないときは、返信を、直接、書いてください）');
+  const fcReasons = r.fact_check ? (r.fact_check.reasons || []) : (factWord ? ['店舗にしか分からない事実（営業時間・価格・アレルギーなど）に関わる語句が、含まれています'] : []);
+  const factCheck = r.fact_check || factWord ? { reasons: fcReasons } : null;
   const order = r.candidates.map((c, i) => ({ c, i })).sort((a, b) => (b.c.gatePass - a.c.gatePass) || (a.i - b.i));
-  return order.map(({ c, i }, k) => ({
+  const out = order.map(({ c, i }, k) => ({
     tag: 'ABC'[k], title: TITLE[c.style] || c.style, text: c.body,
     recommended: r.check.recommended_index === i,
     warn: c.gatePass ? '' : '品質検査で、注意が必要です：' + [...c.check.factuality.issues, ...c.check.safety.issues].slice(0, 2).join('／'),
   }));
+  out.factCheck = factCheck;
+  return out;
 };
 window.M1_REAL_GENERATE = true;

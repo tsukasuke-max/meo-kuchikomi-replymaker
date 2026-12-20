@@ -12,6 +12,9 @@ import { SYSTEM_ANALYZE, SYSTEM_PLAN, SYSTEM_GENERATE, buildInput } from './prom
 
 const NO_RISK = { severe: false, severe_reasons: [], fact_check_needed: false, fact_check_reasons: [] };
 
+// 事実確認が必要な口コミ：その旨を、方針の整理・生成に、伝える（risk のうち、この2つだけ。重大案件は、ここへ来る前に、保留される）
+const factFlag = (a) => (a.risk && a.risk.fact_check_needed) ? { fact_check_needed: true, fact_check_reasons: (a.risk.fact_check_reasons || []).slice(0, 5) } : {};
+
 // ---- 現行の雛形（外部に接続しない）。重大案件・事実確認の判定は、DBが独立に行うため、risk は、常に「なし」 ----
 export function createLocalProvider() {
   const meta = (task) => ({ task, provider: 'local-stub', model: null, ok: true, calls: 0, retries: 0, errors: 0, usage: {}, error_kind: null });
@@ -69,10 +72,10 @@ export function createGeminiProvider({ client, clients = {}, structureRetries = 
       return { value: normalizeAnalysis(value, ctx.review), meta };
     },
     async planReply(ctx, a) {
-      return run('plan', { system: SYSTEM_PLAN, input: buildInput('plan', ctx, { analysis: { intent: a.intent, policy: a.policy, summary: a.summary, specifics: a.specifics.map(s => s.text), questions: a.questions, requests: a.requests, issues: a.issues } }), schema: PLAN_SCHEMA });
+      return run('plan', { system: SYSTEM_PLAN, input: buildInput('plan', ctx, { analysis: { intent: a.intent, policy: a.policy, summary: a.summary, specifics: a.specifics.map(s => s.text), questions: a.questions, requests: a.requests, issues: a.issues, ...factFlag(a) } }), schema: PLAN_SCHEMA });
     },
     async generateReplies(ctx, a, plan, { feedback = [] } = {}) {
-      const extra = { analysis: { policy: a.policy, intent: a.intent, summary: a.summary, specifics: a.specifics.map(s => s.text), questions: a.questions, requests: a.requests, issues: a.issues }, plan, ...(feedback.length ? { previous_rejected_reasons: feedback.slice(0, 8) } : {}) };
+      const extra = { analysis: { policy: a.policy, intent: a.intent, summary: a.summary, specifics: a.specifics.map(s => s.text), questions: a.questions, requests: a.requests, issues: a.issues, ...factFlag(a) }, plan, ...(feedback.length ? { previous_rejected_reasons: feedback.slice(0, 8) } : {}) };
       return run('generate', { system: SYSTEM_GENERATE, input: buildInput('generate', ctx, extra), schema: REPLIES_SCHEMA, check: validateReplies });
     },
   };

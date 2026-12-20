@@ -24,7 +24,7 @@ const mock = http.createServer((req, res) => { let b = ''; req.on('data', d => b
   const j = JSON.parse(b || '{}'); seen.push({ key: req.headers['x-goog-api-key'], body: j, url: req.url });
   if (req.headers['x-goog-api-key'] !== KEY) { res.writeHead(403, { 'Content-Type': 'application/json' }); return res.end('{"error":{"code":"forbidden","message":"bad key"}}'); }
   if (mockMode === 'leak') { res.writeHead(500, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: { code: 'api_error', message: 'oops ' + KEY } })); }
-  const out = j.system_instruction === SYSTEM_ANALYZE ? A_OK(mockMode === 'ai_severe' ? { risk: { severe: true, severe_reasons: ['健康被害の訴え'], fact_check_needed: false, fact_check_reasons: [] } } : {}) : j.system_instruction === SYSTEM_PLAN ? PLAN : mockMode === 'len300' ? { candidates: ['specific', 'concise', 'voice'].map(style => ({ style, body: LONG(300) })) } : mockMode === 'len501' ? { candidates: ['specific', 'concise', 'voice'].map(style => ({ style, body: LONG(501) })) } : REPLIES;
+  const out = j.system_instruction === SYSTEM_ANALYZE ? A_OK(mockMode === 'ai_fact' ? { risk: { severe: false, severe_reasons: [], fact_check_needed: true, fact_check_reasons: ['返金の要求'] } } : mockMode === 'ai_severe' ? { risk: { severe: true, severe_reasons: ['健康被害の訴え'], fact_check_needed: false, fact_check_reasons: [] } } : {}) : j.system_instruction === SYSTEM_PLAN ? PLAN : mockMode === 'len300' ? { candidates: ['specific', 'concise', 'voice'].map(style => ({ style, body: LONG(300) })) } : mockMode === 'len501' ? { candidates: ['specific', 'concise', 'voice'].map(style => ({ style, body: LONG(501) })) } : REPLIES;
   res.writeHead(200, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify({ status: 'completed', steps: [{ type: 'model_output', content: [{ type: 'text', text: JSON.stringify(out) }] }], usage: { total_input_tokens: 100, total_output_tokens: 50, total_thought_tokens: 0, total_tokens: 150 } }));
 }); }).listen(MOCK_PORT, '127.0.0.1');
@@ -86,8 +86,12 @@ try {
   seen.length = 0;
   const hold = await gen('食べた後にお腹を壊しました。衛生面が心配です。').then(() => null, e => e);
   rec('重大な語（DBと同じ規則）：AIを呼ばず、保留（HoldError）。Geminiは、呼ばれない', hold && hold.held && hold.held.by === 'rule' && seen.length === 0, JSON.stringify(hold && hold.held));
-  const fc = await gen('営業時間は何時までですか。').then(() => null, e => e);
-  rec('事実確認の語：AIを呼ばず、保留', fc && fc.held && fc.held.kind === 'fact' && seen.length === 0, JSON.stringify(fc && fc.held));
+  seen.length = 0;
+  const fc = await gen('パスタがとても美味しかったです。営業時間は何時までですか。').then(r => r, e => e);
+  rec('事実確認の語：保留にせず、AIを呼んで返信づくりに進む。生成の入力にも、事実確認が必要と伝わる（品質検査の結果は、問わない）', !(fc && fc.held) && seen.length >= 3 && seen.some(x => /fact_check_needed[\\\\":]{2,8}true/.test(JSON.stringify(x.body)) && /店舗にしか分からない事実/.test(JSON.stringify(x.body))), JSON.stringify(fc && (fc.factCheck || fc.userMessage || fc.held || fc.message)) + ' calls=' + seen.length);
+  mockMode = 'ai_fact'; seen.length = 0;
+  const af = await gen('パスタがとても美味しかったです。スタッフの方も親切でした。').then(r => r, e => e); mockMode = 'ok';
+  rec('AIが、事実確認が必要と判断：返信案（3案）を作り、理由（返金の要求）を、印に付ける', Array.isArray(af) && af.length === 3 && af.factCheck && af.factCheck.reasons.join('').includes('返金') , JSON.stringify(af && (af.factCheck || af.held)));
   mockMode = 'ai_severe'; seen.length = 0;
   const ah = await gen('また来たいです。ごちそうさまでした。').then(() => null, e => e); mockMode = 'ok';
   rec('AIが、重大と判断：保留（返信案を作らない）。分析の1回だけで、止まる', ah && ah.held && ah.held.by === 'ai' && seen.length === 1, JSON.stringify(ah && ah.held));

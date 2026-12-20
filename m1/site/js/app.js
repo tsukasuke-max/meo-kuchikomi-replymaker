@@ -231,6 +231,7 @@
     if (ui.status === 'done' && ui.results) {
       const d = ui.resultMeta;
       return head(`<button type="button" class="btn btn-outline" data-action="regen">もう一度つくり直す</button>`) +
+        (ui.factCheck ? `<div class="empty" role="alert" style="text-align:left"><strong>${icon('alert')}事実の確認が必要な口コミです</strong><span class="muted">${esc((ui.factCheck.reasons || []).join('、') || '店舗にしか分からない事実が、関わっています')}</span><span class="muted">下の返信案は、事実に踏み込まず、お詫びと受け止めだけにしています。投稿の前に、事実を確認し、必要なら、書き直してください。返金・補償・原因などは、書かないでください。</span></div>` : '') +
         `<p class="muted small">雰囲気：${MOODS[d.mood].label} ／ 長さ：最大${MAX_REPLY_LEN}文字 ／ キーワード：${d.kwApplied ? 'あり' : 'なし'}</p>
         <div class="replies">${ui.results.map((r, i) => `
           <article class="reply" data-idx="${i}">
@@ -271,7 +272,7 @@
     try {
       const store = curStore();
       const res = await window.generateReplies({ store, review: d.review, rating: d.rating, mood: MOODS[d.mood].id, maxLen: MAX_REPLY_LEN, useKw: d.useKw });
-      ui.results = res; ui.status = 'done';
+      ui.results = res; ui.status = 'done'; ui.factCheck = res.factCheck || null;
       ui.resultMeta = { mood: d.mood, kwApplied: d.useKw && d.rating >= 4 && !!(store.kwArea[0] || store.kwMeo[0]), rating: d.rating, review: d.review, storeId: store.id };
     } catch (e) {
       if (e && e.held) { ui.status = 'held'; ui.hold = e.held; }
