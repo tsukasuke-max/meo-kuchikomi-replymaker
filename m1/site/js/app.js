@@ -198,15 +198,18 @@
     <div class="grid-2">
       <form class="card stack" id="reply-form" novalidate aria-labelledby="in-h">
         <h2 id="in-h">クチコミの内容と返信の仕上がり</h2>
+        <fieldset class="field rating-field"><legend>星評価（お客様がつけた評価）</legend>
+          <div class="rating-row">
+            <div class="stars" id="stars" role="group" aria-label="星評価を選ぶ">${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="star" data-action="rate" data-n="${n}" aria-label="星${n}つ" aria-pressed="false">${icon('star')}</button>`).join('')}</div>
+            <div class="rating-val" id="rating-hint" aria-live="polite"></div>
+          </div>
+        </fieldset>
         <div class="field">
           <div class="label-row"><label for="review">クチコミ本文</label><button type="button" class="btn btn-text" data-action="paste">${icon('paste')}貼り付け</button></div>
           <textarea class="textarea" id="review" rows="6" placeholder="ここにお客様のクチコミを貼り付けてください" aria-describedby="review-help review-err">${esc(d.review)}</textarea>
           <p class="help" id="review-help">Googleビジネスプロフィールのクチコミをそのまま貼り付けられます。口コミの内容と店舗設定は、返信案の作成のため、AI（Google Gemini）に送信されます。個人名・連絡先などは、入れないでください。</p>
           <p class="error" id="review-err" hidden></p>
         </div>
-        <fieldset class="field"><legend>星評価（お客様がつけた評価）</legend>
-          <div class="stars" id="stars">${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="star" data-action="rate" data-n="${n}" aria-label="星${n}つ" aria-pressed="false">${icon('star')}</button>`).join('')}<span class="muted small" id="rating-hint" aria-live="polite"></span></div>
-        </fieldset>
         <fieldset class="field"><legend>返信の雰囲気</legend>
           <div class="chips">${MOODS.map((m, i) => `<button type="button" class="chip" data-action="mood" data-i="${i}" aria-pressed="false">${m.label}</button>`).join('')}</div>
           <p class="help" id="mood-note" hidden>星3以下のクチコミには、明るすぎる表現を落ち着いた表現に調整します。</p>
@@ -250,7 +253,7 @@
   function syncForm() {
     const d = ui.draft;
     $$('#stars .star').forEach((b) => { const on = +b.dataset.n <= d.rating; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(+b.dataset.n === d.rating)); });
-    const h = $('#rating-hint'); if (h) h.textContent = RATING_HINT[d.rating - 1];
+    const h = $('#rating-hint'); if (h) h.innerHTML = `<strong>星${d.rating}</strong><span class="muted">／5　${RATING_HINT[d.rating - 1]}</span>`;
     $$('[data-action="mood"]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.i === d.mood)));
     const low = d.rating <= 3;
     const mn = $('#mood-note'); if (mn) mn.hidden = !(low && (d.mood === 1 || d.mood === 3));

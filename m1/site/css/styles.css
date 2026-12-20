@@ -110,11 +110,25 @@ main:focus, h1:focus, h1:focus-visible { outline: none; box-shadow: none; }
 .pw .input { padding-right: 76px; }
 .pw button { position: absolute; right: 2px; top: 2px; min-height: 44px; border: 0; background: transparent; color: var(--brand); font-weight: 700; font-size: 13px; padding: 0 12px; }
 
-.stars { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.star { width: 48px; height: 48px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-sm); border: 1px solid var(--line-strong); background: var(--surface); color: var(--muted); transition: background var(--t-fast), border-color var(--t-fast); }
-.star svg { fill: none; stroke: currentColor; }
-.star.on { background: var(--amber-soft); border-color: var(--amber); color: var(--amber); }
+.rating-field { padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
+.rating-field legend { padding: 0 6px; font-weight: 700; }
+.rating-row { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; }
+.stars { display: flex; gap: 2px; align-items: center; }
+.star { width: 48px; height: 48px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: transparent; color: var(--line-strong); cursor: pointer; transition: color var(--t-fast), transform var(--t-fast); touch-action: manipulation; }
+.star svg { width: 38px; height: 38px; fill: none; stroke: currentColor; stroke-width: 1.4; }
+.star.on { color: var(--amber); }
 .star.on svg { fill: currentColor; }
+.star:active { transform: scale(0.92); }
+.star:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+@media (hover: hover) {
+  .stars:hover .star { color: var(--amber); }
+  .stars:hover .star svg { fill: currentColor; }
+  .stars .star:hover ~ .star { color: var(--line-strong); }
+  .stars .star:hover ~ .star svg { fill: none; }
+}
+.rating-val { display: flex; align-items: baseline; gap: 4px; font-size: 14px; }
+.rating-val strong { font-size: 22px; color: var(--amber); }
+@media (prefers-reduced-motion: reduce) { .star { transition: none; } .star:active { transform: none; } }
 
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { min-height: 44px; padding: 0 18px; border-radius: 22px; border: 1px solid var(--line-strong); background: var(--surface); font-weight: 700; font-size: 14px; transition: background var(--t-fast), color var(--t-fast); }
