@@ -87,8 +87,8 @@ try {
   const hold = await gen('食べた後にお腹を壊しました。衛生面が心配です。').then(() => null, e => e);
   rec('重大な語（DBと同じ規則）：AIを呼ばず、保留（HoldError）。Geminiは、呼ばれない', hold && hold.held && hold.held.by === 'rule' && seen.length === 0, JSON.stringify(hold && hold.held));
   seen.length = 0;
-  const fc = await gen('パスタがとても美味しかったです。営業時間は何時までですか。').then(r => r, e => e);
-  rec('事実確認の語：保留にせず、AIを呼んで返信づくりに進む。生成の入力にも、事実確認が必要と伝わる（品質検査の結果は、問わない）', !(fc && fc.held) && seen.length >= 3 && seen.some(x => /fact_check_needed[\\\\":]{2,8}true/.test(JSON.stringify(x.body)) && /店舗にしか分からない事実/.test(JSON.stringify(x.body))), JSON.stringify(fc && (fc.factCheck || fc.userMessage || fc.held || fc.message)) + ' calls=' + seen.length);
+  const fc = await gen('パスタがとても美味しかったです。予約不要でした。価格もちょうどよかったです。').then(r => r, e => e);
+  rec('事実確認の語（予約・価格など）が、口コミに、あっても、それだけでは、事実確認扱いにしない（AIの判断だけ）。返信案（3案）が、出て、印は、付かない', Array.isArray(fc) && fc.length === 3 && !fc.factCheck, JSON.stringify(fc && (fc.factCheck || fc.userMessage || fc.held || fc.message)));
   mockMode = 'ai_fact'; seen.length = 0;
   const af = await gen('パスタがとても美味しかったです。スタッフの方も親切でした。').then(r => r, e => e); mockMode = 'ok';
   rec('AIが、事実確認が必要と判断：返信案（3案）を作り、理由（返金の要求）を、印に付ける', Array.isArray(af) && af.length === 3 && af.factCheck && af.factCheck.reasons.join('').includes('返金') , JSON.stringify(af && (af.factCheck || af.held)));

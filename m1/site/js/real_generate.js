@@ -7,7 +7,7 @@ import { createGeminiClient } from './m1/ai/gemini_client.js';
 import { createGeminiProvider } from './m1/ai/providers.js';
 import { runReplyPipeline } from './m1/ai/pipeline.js';
 import { createUsageRecorder } from './m1/ai/usage.js';
-import { SEVERE_RULES, FACT_CHECK_WORDS } from './m1/rules_data.js';
+import { SEVERE_RULES } from './m1/rules_data.js';
 import { MODELS, SYSTEM_TEXTS } from './m1/models.js';
 
 const API = 'api/gemini.php';
@@ -63,16 +63,13 @@ window.generateReplies = async function ({ store, review, rating, mood, maxLen, 
     cases: [],
     max_reply_len: Math.min(500, Number(maxLen) || 500),   // 返信の最大の文字数（既定・上限とも500）。この長さを超えた案だけを、品質検査で、不合格にする
   };
-  const factWord = FACT_CHECK_WORDS.some(w => body.includes(w));   // 事実確認の語句：保留にせず、返信案は作る（事実に踏み込まない）
-  ctx.allow_fact_check_reply = true;
-  if (factWord) ctx.force_fact_check_reasons = ['店舗にしか分からない事実（営業時間・価格・アレルギーなど）に関わる語句が、含まれています'];
+  ctx.allow_fact_check_reply = true;   // 事実確認が必要とAIが判断したときも、保留にせず、事実に踏み込まない返信案を作る。語句（予約・価格など）だけでは、判断しない（口コミに、普通に出てくる語のため）
   const rulesAnalysis = analyzeReviewV2({ body, star: rating });
   const r = await runReplyPipeline({ provider, ctx, recorder, rulesAnalysis });
   if (r.status === 'held') throw new HoldError({ kind: r.hold.reason_code.includes('severe') ? 'severe' : 'fact', reason: (r.hold.reasons || []).join('、') || 'AIが、重大・事実確認が必要な内容と判断しました', by: 'ai' });
   if (r.status === 'ai_error') { const e = new UserError(MSG[r.error.kind] || (apiMessage(r.error))); e.detail = r.error; throw e; }
   if (r.status === 'needs_human') throw new UserError('AIが作った返信案が、品質検査に通りませんでした。もう一度、お試しください（通らないときは、返信を、直接、書いてください）');
-  const fcReasons = r.fact_check ? (r.fact_check.reasons || []) : (factWord ? ['店舗にしか分からない事実（営業時間・価格・アレルギーなど）に関わる語句が、含まれています'] : []);
-  const factCheck = r.fact_check || factWord ? { reasons: fcReasons } : null;
+  const factCheck = r.fact_check ? { reasons: r.fact_check.reasons || [] } : null;
   const order = r.candidates.map((c, i) => ({ c, i })).sort((a, b) => (b.c.gatePass - a.c.gatePass) || (a.i - b.i));
   const out = order.map(({ c, i }, k) => ({
     tag: 'ABC'[k], title: TITLE[c.style] || c.style, text: c.body,
