@@ -28,6 +28,12 @@
     catch (e) { add('モジュールの読み込み（real_generate.js と、その、importの連鎖）', false, String(e && e.message || e).slice(0, 300) + '（どれかの .mjs が、ない・形式が、違う・古い、可能性）'); }
     try { const r = await fetch('api/state.php', { credentials: 'same-origin', headers: { 'X-M1': '1' } }); const j = await r.json().catch(() => null); add('設定の保存（api/state.php）', r.status === 200 && !!j, `HTTP ${r.status}${j && j.error ? '：' + j.error.message : ''}${j && typeof j.rev === 'number' ? '／rev=' + j.rev : ''}`); }
     catch (e) { add('設定の保存（api/state.php）', false, e.message); }
+    try {   // セキュリティヘッダー（.htaccess の設定）。ログインした状態で、見える
+      const r = await fetch('./?_=' + Date.now(), { credentials: 'same-origin', cache: 'no-store' });
+      const need = ['content-security-policy', 'x-frame-options', 'strict-transport-security', 'x-content-type-options', 'referrer-policy'];
+      const miss = need.filter(h => !r.headers.get(h));
+      add('セキュリティヘッダー（CSP・X-Frame-Options・HSTS など）', miss.length === 0, miss.length ? '足りないヘッダー：' + miss.join('、') + '（サーバーの .htaccess に、設定が、残っていません。site/.htaccess の内容を、反映してください）' : '5つとも、設定されています');
+    } catch (e) { add('セキュリティヘッダー', false, e.message); }
     add('ブラウザ', null, navigator.userAgent.slice(0, 120));
   });
   document.getElementById('ai').addEventListener('click', async () => {
