@@ -48,6 +48,10 @@ rec('エラー：分かりやすい文言が、通知される（「失敗しま
   rec('返信の作成画面：「返信の長さ：最大500文字」と表示。長さの選択は、ない。キーワードの表示に、地域・MEOが、含まれる', /最大500文字/.test(d2.body.textContent) && !d2.querySelector('[data-action=len]') && /新宿/.test(d2.body.textContent) && /ディナー/.test(d2.body.textContent));
   rec('返信の作成画面：キーワードの「入れる」チェックボックスは、ない。地域キーワードと、MEOキーワードが、別々の行に、表示される', !d2.querySelector('#usekw') && !/自然に入れる$/m.test(d2.querySelector('.check')?.textContent || '') && (() => { const t = [...d2.querySelectorAll('#kw-box .row')].map(r => r.textContent); return t.length === 2 && /地域キーワード/.test(t[0]) && /新宿/.test(t[0]) && !/ディナー/.test(t[0]) && /MEOキーワード/.test(t[1]) && /ディナー/.test(t[1]); })());
   rec('返信の作成画面：星評価が、クチコミ本文の欄より、上にある。星は5つ。選ぶと、その数まで、塗られ、「星N／5」が出る', (() => { const st = d2.querySelector('#stars'), ta = d2.querySelector('#review'); return !!st && !!ta && !!(st.compareDocumentPosition(ta) & 4) && st.querySelectorAll('.star').length === 5; })());
+  { const btn = d2.querySelector('#gen-btn'), res = d2.querySelector('#results-wrap'); const form = d2.querySelector('#reply-form'); const bar = btn && btn.closest('.gen-bar');
+    rec('返信の作成画面：「返信を3件つくる」は、右の列の、先頭（「返信案を選んでコピー」の上）にある。フォームの外だが、form 属性で、つながっている', !!btn && !!bar && !form.contains(btn) && btn.getAttribute('form') === 'reply-form' && !!(bar.compareDocumentPosition(res) & 4));
+    d2.querySelector('#review').value = ''; d2.querySelector('#review').dispatchEvent(new w2.Event('input', { bubbles: true })); btn.click(); await wait(200);
+    rec('そのボタンを押すと、送信される（本文が空：エラーの表示）', d2.querySelector('#review-err') && !d2.querySelector('#review-err').hidden); }
 }
 
 // ---- 同期の画面：変更が、サーバーへ、送られる。他の端末の変更が、画面に、反映される ----

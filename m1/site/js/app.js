@@ -220,9 +220,11 @@
           <div class="row" style="gap:6px;align-items:center"><strong class="small" style="min-width:8.5em">MEOキーワード</strong>${tagsOf(s.kwMeo)}</div>
           <p class="help">店舗設定のキーワードを、返信に、自然に入れます（低評価のクチコミでは、お詫びのあとの最後に、控えめに）。<a href="#/settings">編集</a></p>
         </div>
-        <button class="btn btn-primary btn-lg" type="submit" id="gen-btn">${icon('spark')}返信を3件つくる</button>
       </form>
-      <section aria-labelledby="out-h" aria-live="polite" class="stack" style="gap:16px" id="results-wrap">${resultsHtml()}</section>
+      <div class="stack" style="gap:16px">
+        <div class="gen-bar"><button class="btn btn-primary btn-lg" type="submit" form="reply-form" id="gen-btn">${icon('spark')}返信を3件つくる</button></div>
+        <section aria-labelledby="out-h" aria-live="polite" class="stack" style="gap:16px" id="results-wrap">${resultsHtml()}</section>
+      </div>
     </div>`;
   }
   function resultsHtml() {
