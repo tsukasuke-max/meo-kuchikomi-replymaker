@@ -7,7 +7,7 @@
 //   設定：<M1_HOME>/deploy_site.json（リポジトリの外。Gitに入れない）
 //     { "host": "svXXXX.xserver.jp", "port": 21, "user": "FTPアカウント名", "passwordFile": "C:/Users/info/m1dev/deploy_ftp_password.txt", "remoteDir": "/poncha-yumikuri.com/public_html/kuchikomi-reply.poncha-yumikuri.com" }
 //   パスワードは、別のファイル（passwordFile）に、1行で、書く。表示・ログには、出さない。
-//   守ること：①送らない：api/secrets.php・api/_data/（.htaccess を除く）・README・package.json・.gitignore ②remoteDir の外には、触れない ③削除は、--prune のときだけ、既知のファイルだけ ④暗号化（FTPS）できないときは、接続しない
+//   守ること：①送らない：ルートの .htaccess（Xserverの「アクセス制限」が、認証の設定を、書き込むため。上書きすると、ID・パスワードの保護が、外れる）・api/secrets.php・api/_data/（.htaccess を除く）・README・package.json・.gitignore ②remoteDir の外には、触れない ③削除は、--prune のときだけ、既知のファイルだけ ④暗号化（FTPS）できないときは、接続しない
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -25,7 +25,8 @@ const GO = flag('go'), FORCE = flag('force'), PRUNE = flag('prune');
 const die = (m) => { console.error(m); process.exit(1); };
 
 // 送らないもの
-const EXCLUDE = (rel) => /^README/.test(rel) || rel === 'package.json' || rel === '.gitignore' || rel === 'api/secrets.php' || /\.zip$/.test(rel) || (rel.startsWith('api/_data/') && rel !== 'api/_data/.htaccess') || rel.startsWith('node_modules/');
+const PROTECTED = ['.htaccess'];   // ルートの .htaccess：送らない・削除しない（サーバーパネルの「アクセス制限」が、認証の設定を、書き込む）
+const EXCLUDE = (rel) => PROTECTED.includes(rel) || /^README/.test(rel) || rel === 'package.json' || rel === '.gitignore' || rel === 'api/secrets.php' || /\.zip$/.test(rel) || (rel.startsWith('api/_data/') && rel !== 'api/_data/.htaccess') || rel.startsWith('node_modules/');
 // 以前に、サーバーに、置いた、使わなくなったファイル（.mjs は、Xserver で、500になるため、.js に、変更した）
 const LEGACY = ['js/real_generate.mjs', ...['analysis_v2', 'generator_v2', 'quality_check', 'rating_only', 'rules_data', 'models'].map(n => `js/m1/${n}.mjs`), ...['gemini_client', 'pipeline', 'prompts', 'providers', 'schemas', 'usage'].map(n => `js/m1/ai/${n}.mjs`)];
 
@@ -46,7 +47,8 @@ const local = walk(SITE).filter(r => !EXCLUDE(r)).sort((a, b) => rank(a) - rank(
 const old = fs.existsSync(MANIFEST) ? JSON.parse(fs.readFileSync(MANIFEST, 'utf8')) : {};
 const hashes = Object.fromEntries(local.map(r => [r, sha(path.join(SITE, r))]));
 const toSend = local.filter(r => FORCE || old[r] !== hashes[r]);
-const stale = Object.keys(old).filter(r => !(r in hashes));   // 以前に送って、いま、サイトにない
+for (const p of PROTECTED) delete old[p];   // 以前の版が、記録していても、扱わない
+const stale = Object.keys(old).filter(r => !(r in hashes) && !PROTECTED.includes(r));   // 以前に送って、いま、サイトにない
 
 console.log(`サイト：${SITE}`);
 console.log(`送る：${toSend.length}件／変更なし：${local.length - toSend.length}件／使わなくなった（削除の候補）：${stale.length}件` + (PRUNE ? '' : '（--prune で、削除）'));
@@ -85,7 +87,7 @@ try {
     } catch (e) { failed++; console.error(`  失敗 ${rel}：${e.message}`); }
   }
   if (PRUNE) {
-    for (const rel of [...new Set([...stale, ...LEGACY])]) {
+    for (const rel of [...new Set([...stale, ...LEGACY])].filter(r => !PROTECTED.includes(r))) {
       const dest = remote(rel);
       try { await c.remove(dest); delete old[rel]; removed++; console.log('  削除 ' + rel); } catch (e) { if (/550|not found|No such/i.test(e.message)) { delete old[rel]; } else console.error(`  削除できません ${rel}：${e.message}`); }
     }
@@ -93,5 +95,14 @@ try {
 } catch (e) { failed++; console.error('接続・転送に、失敗しました：' + String(e.message).replace(password, '[password]')); }
 finally { c.close(); }
 fs.mkdirSync(path.dirname(MANIFEST), { recursive: true }); fs.writeFileSync(MANIFEST, JSON.stringify(old, null, 1));
+// 送信の後の確認：認証なしで、画面と中継が、401で、守られているか（守られていなければ、強く、警告して、終了コード2）
+let guard = 0;
+if (cfg.siteUrl) {
+  const U = cfg.siteUrl.replace(/\/$/, '');
+  const chk = async (label, url, init) => { try { const r = await fetch(url, { ...init, redirect: 'manual' }); const ok = r.status === 401; console.log(`  ${ok ? '保護OK' : '【警告】保護されていません'}  ${label}：HTTP ${r.status}（認証なしで、401が、正しい）`); if (!ok) guard++; } catch (e) { console.log(`  確認できません ${label}：${e.message}`); } };
+  console.log('\n保護の確認（認証なしの、アクセス）：');
+  await chk('画面（/）', U + '/'); await chk('設定の保存（api/state.php）', U + '/api/state.php'); await chk('返信の中継（api/gemini.php）', U + '/api/gemini.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  if (guard) console.error('\n【警告】ID・パスワードの保護が、外れている可能性があります。サーバーパネルの「アクセス制限」を、確認してください（.htaccess に、認証の設定が、必要です）。');
+} else console.log('\n（設定に siteUrl がないため、保護の確認は、省略しました。siteUrl に、サイトのURLを、書くと、送信の後に、自動で、確認します）');
 console.log(`\n結果：送信 ${sent}件／削除 ${removed}件／失敗 ${failed}件`);
-process.exit(failed ? 1 : 0);
+process.exit(failed ? 1 : guard ? 2 : 0);
