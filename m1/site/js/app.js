@@ -191,7 +191,7 @@
   function viewReply() {
     const s = curStore();
     const d = ui.draft;
-    const kwTags = [...s.kwArea, ...s.kwMeo].filter(Boolean).map((k) => `<span class="tag">${esc(k)}</span>`).join('');
+    const tagsOf = (arr) => (arr || []).filter(Boolean).map((k) => `<span class="tag">${esc(k)}</span>`).join('') || '<span class="muted small">未設定</span>';
     return `
     <div class="page-head"><h1>クチコミを貼るだけで、返信文を3件つくります</h1>
       <p class="muted">${esc(s.name || '（店舗名未入力）')}の返信をつくります。店舗は右上で切り替えられます。</p></div>
@@ -212,10 +212,10 @@
           <p class="help" id="mood-note" hidden>星3以下のクチコミには、明るすぎる表現を落ち着いた表現に調整します。</p>
         </fieldset>
         <p class="help">返信の長さ：<strong>最大${MAX_REPLY_LEN}文字</strong>。口コミの内容に合わせて、自然な長さになります（不自然に、引き延ばしません）。</p>
-        <div class="box">
-          <label class="check"><input type="checkbox" id="usekw" ${d.useKw ? 'checked' : ''}>地域キーワード・MEOキーワードを自然に入れる</label>
-          <div class="row" style="gap:6px"><span class="muted small">店舗設定から：</span>${kwTags || '<span class="muted small">未設定</span>'}<a class="small" href="#/settings">編集</a></div>
-          <p class="help" id="kw-note" hidden>低評価のクチコミでは、お詫びのあとの最後に、控えめに、1文だけ入れます。</p>
+        <div class="box" id="kw-box">
+          <div class="row" style="gap:6px;align-items:center"><strong class="small" style="min-width:8.5em">地域キーワード</strong>${tagsOf(s.kwArea)}</div>
+          <div class="row" style="gap:6px;align-items:center"><strong class="small" style="min-width:8.5em">MEOキーワード</strong>${tagsOf(s.kwMeo)}</div>
+          <p class="help">店舗設定のキーワードを、返信に、自然に入れます（低評価のクチコミでは、お詫びのあとの最後に、控えめに）。<a href="#/settings">編集</a></p>
         </div>
         <button class="btn btn-primary btn-lg" type="submit" id="gen-btn">${icon('spark')}返信を3件つくる</button>
       </form>
@@ -254,7 +254,6 @@
     $$('[data-action="mood"]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.i === d.mood)));
     const low = d.rating <= 3;
     const mn = $('#mood-note'); if (mn) mn.hidden = !(low && (d.mood === 1 || d.mood === 3));
-    const kn = $('#kw-note'); if (kn) kn.hidden = !(low && d.useKw);
   }
   function refreshResults() { const el = $('#results-wrap'); if (el) el.innerHTML = resultsHtml(); }
 
@@ -494,8 +493,7 @@
   });
   document.addEventListener('change', (e) => {
     const t = e.target;
-    if (t.id === 'usekw') { ui.draft.useKw = t.checked; syncForm(); }
-    else if (t.id === 'hs') { ui.hf.store = t.value; historyRows(); }
+    if (t.id === 'hs') { ui.hf.store = t.value; historyRows(); }
     else if (t.id === 'f-cat') { state.stores.find((x) => x.id === ui.sel).cat = t.value; saved(); storeTabs(); }
   });
   document.addEventListener('keydown', (e) => {

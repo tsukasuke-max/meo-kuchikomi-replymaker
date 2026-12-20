@@ -46,6 +46,7 @@ rec('エラー：分かりやすい文言が、通知される（「失敗しま
   rec('保存される形式：kwArea・kwMeo。旧い項目（area・kw・len）は、残らない', Array.isArray(saved.kwArea) && Array.isArray(saved.kwMeo) && !('area' in saved) && !('kw' in saved) && !('len' in saved), JSON.stringify(Object.keys(saved)));
   w2.location.hash = '#/reply'; w2.dispatchEvent(new w2.HashChangeEvent('hashchange')); await wait(700);
   rec('返信の作成画面：「返信の長さ：最大500文字」と表示。長さの選択は、ない。キーワードの表示に、地域・MEOが、含まれる', /最大500文字/.test(d2.body.textContent) && !d2.querySelector('[data-action=len]') && /新宿/.test(d2.body.textContent) && /ディナー/.test(d2.body.textContent));
+  rec('返信の作成画面：キーワードの「入れる」チェックボックスは、ない。地域キーワードと、MEOキーワードが、別々の行に、表示される', !d2.querySelector('#usekw') && !/自然に入れる$/m.test(d2.querySelector('.check')?.textContent || '') && (() => { const t = [...d2.querySelectorAll('#kw-box .row')].map(r => r.textContent); return t.length === 2 && /地域キーワード/.test(t[0]) && /新宿/.test(t[0]) && !/ディナー/.test(t[0]) && /MEOキーワード/.test(t[1]) && /ディナー/.test(t[1]); })());
 }
 
 // ---- 同期の画面：変更が、サーバーへ、送られる。他の端末の変更が、画面に、反映される ----
