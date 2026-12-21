@@ -41,6 +41,12 @@ const tabs = (w) => [...w.document.querySelectorAll('#store-tabs .store-tab')].m
   const s2 = saved(w);
   rec('「完全に削除」：店舗が、データからも、消え、tombstone に、入る（他の端末からも、消える）', s2.stores.length === 1 && !!s2.deleted[trashId], JSON.stringify(s2.deleted)); }
 
+{ const w = await boot([mk('a', '店A'), mk('b', '店B', { createdAt: 2 }), mk('c', '店C', { createdAt: 3, trashedAt: Date.now() - DAY })]); const d = w.document;
+  const sel = d.querySelector('#store-select');
+  rec('スマホ用：店舗を選ぶプルダウンがある。使える店舗だけが、並ぶ（削除した店舗は、並ばない）。選択中の店舗が、選ばれている', !!sel && [...sel.options].map(o => o.value).join() === 'a,b' && sel.value === 'a' && !!d.querySelector('.store-select-row [data-action=add-store]'));
+  sel.value = 'b'; sel.dispatchEvent(new w.Event('change', { bubbles: true })); await wait(150);
+  rec('プルダウンで選ぶと、その店舗の設定が、開く', d.querySelector('#f-name').value === '店B' && d.querySelector('#store-select').value === 'b'); }
+
 { const w = await boot([mk('a', '店A'), mk('b', '店B', { createdAt: 2 })], 'cancel'); const d = w.document;
   d.querySelector('[data-action=del-store]').click(); await wait(200);
   rec('確認で、キャンセル：何も、変わらない', tabs(w).length === 2 && !saved(w).stores.some(x => x.trashedAt)); }

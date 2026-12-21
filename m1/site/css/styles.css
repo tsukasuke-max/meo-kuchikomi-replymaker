@@ -187,11 +187,15 @@ main:focus, h1:focus, h1:focus-visible { outline: none; box-shadow: none; }
 .meta { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; font-size: 13px; color: var(--muted); }
 .meta .stars-n { display: inline-flex; gap: 4px; align-items: center; color: var(--ink); font-weight: 700; font-size: 14px; }
 .meta .stars-n svg { width: 16px; height: 16px; fill: var(--amber); stroke: var(--amber); }
-.store-tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+.store-tabs { display: block; }
+.store-tab-list { display: none; }
+.store-select-row { display: flex; gap: 8px; align-items: stretch; }
+.store-select-row .select { flex: 1; min-width: 0; }
+.store-select-row .btn { flex: none; }
 .store-tab { flex: none; min-height: 56px; padding: 6px 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); text-align: left; display: flex; flex-direction: column; justify-content: center; }
 .store-tab[aria-pressed="true"] { border-color: var(--brand); background: var(--brand-soft); }
 .store-tab small { color: var(--muted); font-size: 12px; }
-@media (min-width: 1024px) { .store-tabs { flex-direction: column; overflow: visible; } .store-tab { width: 100%; } }
+@media (min-width: 1024px) { .store-select-row { display: none; } .store-tab-list { display: flex; flex-direction: column; gap: 8px; } .store-tab { width: 100%; } }
 .cols { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 640px) { .cols-3 { grid-template-columns: 1.4fr 1fr 1fr; } }
 
@@ -225,3 +229,11 @@ main:focus, h1:focus, h1:focus-visible { outline: none; box-shadow: none; }
 
 .trash-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
 .trash-list li { display: flex; gap: 8px 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 12px 0; border-top: 1px solid var(--line); }
+
+/* スマホ：「返信を3件つくる」を、画面の下（メニューの上）に、固定する。スクロールしなくても、押せる */
+@media (max-width: 1023px) {
+  .gen-bar { position: fixed; left: 0; right: 0; bottom: calc(56px + env(safe-area-inset-bottom)); z-index: 15; padding: 10px 16px; background: linear-gradient(to top, var(--bg) 72%, rgba(0,0,0,0)); pointer-events: none; }
+  .gen-bar .btn { pointer-events: auto; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+  .content:has(.gen-bar) { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
+  .toast { bottom: calc(150px + env(safe-area-inset-bottom)); }
+}

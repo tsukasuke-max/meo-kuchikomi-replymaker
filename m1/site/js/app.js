@@ -381,8 +381,12 @@
     </div>`;
   }
   function storeTabs() {
-    $('#store-tabs').innerHTML = live().map((s) => `<button type="button" class="store-tab" data-action="sel-store" data-id="${esc(s.id)}" aria-pressed="${s.id === ui.sel}"><strong class="small">${esc(s.name || '（店舗名未入力）')}</strong><small>${esc((s.kwArea && s.kwArea[0]) || '地域未設定')}</small></button>`).join('')
+    const L = live();
+    const list = L.map((s) => `<button type="button" class="store-tab" data-action="sel-store" data-id="${esc(s.id)}" aria-pressed="${s.id === ui.sel}"><strong class="small">${esc(s.name || '（店舗名未入力）')}</strong><small>${esc((s.kwArea && s.kwArea[0]) || '地域未設定')}</small></button>`).join('')
       + `<button type="button" class="btn btn-outline" data-action="add-store" style="min-height:56px;flex:none">${icon('plus')}店舗を追加</button>`;
+    // スマホ：店舗が増えても、プルダウンで選べる（タブが、横に、長く、並ばない）
+    const sel = `<div class="store-select-row"><label class="sr-only" for="store-select">店舗を選ぶ</label><select class="select" id="store-select">${L.map((s) => `<option value="${esc(s.id)}" ${s.id === ui.sel ? 'selected' : ''}>${esc(s.name || '（店舗名未入力）')}${s.kwArea && s.kwArea[0] ? '（' + esc(s.kwArea[0]) + '）' : ''}</option>`).join('')}</select><button type="button" class="btn btn-outline" data-action="add-store">${icon('plus')}追加</button></div>`;
+    $('#store-tabs').innerHTML = `<div class="store-tab-list">${list}</div>${sel}`;
   }
   function trashHtml() {
     const tr = trashed(); const now = Date.now();
@@ -527,6 +531,7 @@
   document.addEventListener('change', (e) => {
     const t = e.target;
     if (t.id === 'hs') { ui.hf.store = t.value; historyRows(); }
+    else if (t.id === 'store-select') { ui.sel = t.value; storeTabs(); storeForm(); const el = $('#store-select'); if (el) el.focus(); }
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && /^kw-new-(area|meo)$/.test(e.target.id)) { e.preventDefault(); addKw(e.target.id.slice(7)); }
