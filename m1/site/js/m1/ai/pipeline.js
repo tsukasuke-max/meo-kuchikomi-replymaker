@@ -34,7 +34,7 @@ export async function runReplyPipeline({ provider, ctx, recorder, rulesAnalysis 
   try { const r = await provider.planReply(ctx, analysis); rec(r.meta); plan = r.value; }
   catch (e) { return fail('plan', e); }
 
-  const qin = { review: ctx.review, analysis, profile: { ...ctx.profile, keywords: ctx.keywords || {} }, facts: ctx.facts || [], learning_items: ctx.learning_items || [], maxReplyLen: ctx.max_reply_len || null };
+  const qin = { review: ctx.review, analysis, profile: { ...ctx.profile, keywords: ctx.keywords || {}, storeName: (ctx.store && ctx.store.name) || '' }, facts: ctx.facts || [], learning_items: ctx.learning_items || [], maxReplyLen: ctx.max_reply_len || null };
   let feedback = [], attemptResult = null;
   for (let attempt = 0; attempt < 2; attempt++) {
     let gen;

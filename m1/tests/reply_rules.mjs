@@ -47,4 +47,22 @@ rec('文量の上限：称賛・情報が少ない＝max(120, 口コミの3倍)�
 { const rv = { body: 'パスタが美味しかったです。', star: 5 }, an = analyzeReviewV2(rv); const body = (n) => 'ご来店いただき、ありがとうございます。パスタをお楽しみいただけたとのこと、嬉しく存じます。'.repeat(20).slice(0, n);
   const len = (n, m) => checkCandidate({ body: body(n), review: rv, analysis: an, profile: {}, facts: [], learning_items: [], approach: 'specific', maxReplyLen: m }).safety.issues.some(x => /文量が長すぎ/.test(x));
   rec('最大の文字数の指定（最大500字）：指定すると、その上限だけが、不合格の基準（500字は、合格・501字は、不合格）。指定なしは、従来どおり（短い口コミに、150字は、不合格）。800の指定でも、500が、上限', !len(500, 500) && len(501, 500) && !len(300, 500) && len(150, null) && replyLengthLimit({ policy: 'praise_specific', reviewLen: 13, maxLen: 500 }) === 500 && replyLengthLimit({ policy: 'praise_specific', reviewLen: 13, maxLen: 800 }) === 500); }
+// 店名は、紹介文にも出てくる：返信の書き出しの店名は、「紹介文の転記」では、ない
+{ const intro = 'apollostation セルフ太田SSは、セルフだけどひとりにしない安心感を大切にしたガソリンスタンドです。スタッフが常にお客様の様子を見ており、困っている際には自然に声をかけてサポートします。';
+  const review = { star: 4, body: '初めてのセルフでしたが、スタッフの方が声をかけてくれて助かりました。' };
+  const an = analyzeReviewV2({ body: review.body, star: 4 });
+  const facts = [{ id: 'intro', kind: '店舗紹介文', content: intro }];
+  const issues = (body, storeName) => checkCandidate({ body, review, analysis: an, profile: { storeName }, facts, approach: 'specific' }).safety.issues;
+  const good = 'この度は、apollostation セルフ太田SS / 共栄海運(株)へお越しいただき、ありがとうございます。初めてのセルフで、スタッフのお声がけがお役に立てたとのこと、うれしく思います。';
+  rec('店名を、書き出しに入れても、「紹介文の転記」にならない（店名に、紹介文と、同じ12字以上が、含まれる店舗）', !issues(good, 'apollostation セルフ太田SS / 共栄海運(株)').some(x => /転記/.test(x)), issues(good, 'apollostation セルフ太田SS / 共栄海運(株)').join('／'));
+  rec('店名を、渡していない（従来）なら、同じ文は、転記と、判定される（店名の除外が、効いていることの、対照）', issues(good, '').some(x => /転記/.test(x)));
+  const copy = 'この度はありがとうございます。スタッフが常にお客様の様子を見ており、困っている際には自然に声をかけてサポートします。';
+  rec('店名を、渡しても、紹介文の本当の転記（12字以上の連続）は、引き続き、検出する', issues(copy, 'apollostation セルフ太田SS / 共栄海運(株)').some(x => /転記/.test(x)), issues(copy, 'apollostation セルフ太田SS / 共栄海運(株)').join('／')); }
+{ const intro = '木更津市で車の修理ならビッグワンオートへ。どこに相談したらいいかわからない、そんな時も、お気軽にご相談ください。国家資格整備士が多数在籍し、国産車はもちろん輸入車にも対応します。';
+  const review = { star: 5, body: '車のキズを丁寧に直していただきました。ありがとうございました。' };
+  const an = analyzeReviewV2({ body: review.body, star: 5 }); const facts = [{ id: 'intro', kind: '店舗紹介文', content: intro }];
+  const iss = (body) => checkCandidate({ body, review, analysis: an, profile: { storeName: 'ビッグワンオート' }, facts, approach: 'specific' }).safety.issues;
+  const stock = 'この度はありがとうございます。キズの修理に、お喜びいただけて、うれしく思います。お車のことは、お気軽にご相談ください。';
+  rec('定型の言い回し（お気軽にご相談ください など）が、紹介文と、重なっても、転記と、判定しない', !iss(stock).some(x => /転記/.test(x)), iss(stock).join('／'));
+  rec('定型の言い回しを、除いても、紹介文の本当の転記は、検出する', iss('ありがとうございます。国家資格整備士が多数在籍し、国産車はもちろん輸入車にも対応します。').some(x => /転記/.test(x))); }
 console.log(`${res.filter(Boolean).length}/${res.length}`); process.exit(res.every(Boolean) ? 0 : 1);

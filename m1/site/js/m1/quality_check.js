@@ -82,8 +82,13 @@ export function checkCandidate({ body, review, analysis, profile = {}, facts = [
     if (body.length > lim) sf.push(`返信ルール：文量が長すぎます（${body.length}字。この口コミでは、${lim}字までが目安）`); }
   if (P !== 'question') for (const f of facts) {   // 店舗紹介文は、背景知識としてだけ使う：12字以上の連続した転記は、不可（口コミが営業時間に触れたときの、営業時間の案内を除く）
     if (f.kind === '営業時間' && /営業時間|閉店|開店|定休|何時|休み/.test(review.body)) continue;
-    const c = FW(f.content || ''); let hit = null;
-    for (let i = 0; i + 12 <= c.length && !hit; i++) if (rp.includes(c.slice(i, i + 12))) hit = c.slice(i, i + 12);
+    // 店名は、紹介文にも、出てくる（例：店名「apollostation セルフ太田SS / 共栄海運(株)」・紹介文「apollostation セルフ太田SSは、…」）。返信の書き出しに、店名を入れるのは、転記ではないので、店名（と、「/」で区切った部分）を、両方から、除いて、比べる
+    const nm = [profile.storeName, ...String(profile.storeName || '').split(/[\/／]/)].map(x => FW(String(x || '')).trim()).filter(x => x.length >= 4);
+    // 定型の言い回し（どの店舗の紹介文にも、返信にも、出る）は、転記と、みなさない
+    const STOCK = ['いただけますと幸いです', 'いただけましたら幸いです', 'お気軽にご相談ください', 'お気軽にお問い合わせください', 'お気軽にお立ち寄りください', 'お気軽にお越しください', '心よりお待ちしております', 'お待ちしております', 'お過ごしいただけ', 'ご利用いただけ', 'ご来店いただき', 'ご利用いただき', 'お越しいただき', 'ご相談ください', 'ご理解とご協力をお願い', 'お立ち寄りください', 'ぜひお越しください', 'お楽しみいただけ'];
+    const strip = (t) => STOCK.reduce((a, n) => a.split(n).join('\u0000'), nm.reduce((a, n) => a.split(n).join('\u0000'), t));
+    const c = strip(FW(f.content || '')), rps = strip(rp); let hit = null;
+    for (let i = 0; i + 12 <= c.length && !hit; i++) { const seg = c.slice(i, i + 12); if (!seg.includes('\u0000') && rps.includes(seg)) hit = seg; }
     if (hit) sf.push(`返信ルール：店舗紹介文の転記（${hit}…）`);
   }
   const safety = { pass: sf.length === 0, issues: sf };
