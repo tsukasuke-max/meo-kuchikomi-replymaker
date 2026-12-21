@@ -66,7 +66,8 @@ main:focus, h1:focus, h1:focus-visible { outline: none; box-shadow: none; }
   .nav a { flex: none; flex-direction: row; justify-content: flex-start; gap: 12px; min-height: 48px; padding: 0 14px; border-radius: var(--radius-sm); font-size: 15px; }
   .nav a:hover { background: var(--bg); }
   .nav a[aria-current="page"] { background: var(--brand-soft); }
-  .side-foot { margin-top: auto; }
+  .side-foot { margin-top: auto; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px 14px 4px; border-top: 1px solid var(--line); }
+  .side-foot .small { display: block; line-height: 1.5; }
   .topbar .brand { display: none; }
   .topbar { justify-content: flex-end; padding: 10px 32px; }
   .content { padding-bottom: 0; }

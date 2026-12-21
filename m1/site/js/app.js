@@ -123,7 +123,7 @@
       <aside class="sidebar">
         <a class="brand" href="#/reply">${LOGO}<span>口コミ返信メーカー</span></a>
         <nav class="nav" aria-label="メインメニュー">${link('reply', 'msg', '返信をつくる')}${link('history', 'clock', '履歴')}${link('settings', 'sliders', '店舗設定')}</nav>
-        <div class="side-foot"><span class="muted small">アクセス制限で保護されています</span><br><span class="muted small" id="sync-status" role="status" aria-live="polite">${syncText(window.M1Sync.status())}</span></div>
+        <div class="side-foot"><span class="muted small">アクセス制限で保護中</span><span class="muted small" id="sync-status" role="status" aria-live="polite">${syncText(window.M1Sync.status())}</span></div>
       </aside>
       <div class="content">
         <div class="topbar">
@@ -502,7 +502,7 @@
   });
 
   /* ---------- 端末間の同期 ---------- */
-  const SYNC_TEXT = { '': '', syncing: '同期中…', synced: '同期済み（他の端末にも、反映されます）', offline: 'オフライン（この端末だけに、保存。つながると、同期）', error: '同期できませんでした（この端末には、保存済み。自動で、再試行します）', auth: '同期できません（ログインが、必要です）', toolarge: '保存の上限を、超えました（履歴を、減らしてください）' };
+  const SYNC_TEXT = { '': '', syncing: '同期中…', synced: '同期済み（他の端末にも反映されます）', offline: 'オフライン（この端末だけに、保存。つながると、同期）', error: '同期できませんでした（この端末には、保存済み。自動で、再試行します）', auth: '同期できません（ログインが、必要です）', toolarge: '保存の上限を、超えました（履歴を、減らしてください）' };
   function syncText(s) { return SYNC_TEXT[s] ?? ''; }
   let pendingRender = false;
   const typing = () => { const a = document.activeElement; return !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName); };
