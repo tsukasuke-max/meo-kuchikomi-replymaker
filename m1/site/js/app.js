@@ -31,12 +31,11 @@
     { id: 'calm', label: '落ち着いた' }, { id: 'lively', label: '元気' },
   ];
   const MAX_REPLY_LEN = 500;   // 返信の最大の文字数（口コミの内容に合わせて、自然な長さにする。引き延ばさない）
-  const CATS = ['飲食店', '美容室', '整骨院', '歯科・クリニック', '小売店', '宿泊施設', 'その他'];
   const RATING_HINT = ['とても不満', '不満', 'ふつう', '満足', 'とても満足'];
 
   /* ---------- state (localStorage) ---------- */
   const KEY = 'meo-reply-maker.v1';
-  const newStore = (o = {}) => ({ id: uid(), name: '', cat: '飲食店', intro: '', kwArea: [], kwMeo: [], sign: '', mood: 0, createdAt: Date.now(), ...o });
+  const newStore = (o = {}) => ({ id: uid(), name: '', intro: '', kwArea: [], kwMeo: [], sign: '', mood: 0, createdAt: Date.now(), ...o });
   // 旧い形式（地域名・キーワード・長さ）の保存データを、新しい形式（地域キーワード・MEOキーワード）へ、移す
   function migrateStore(x) { if (!Array.isArray(x.kwArea)) x.kwArea = x.area ? [x.area] : []; if (!Array.isArray(x.kwMeo)) x.kwMeo = Array.isArray(x.kw) ? x.kw : []; delete x.area; delete x.kw; delete x.len; }
   function seed() {
@@ -137,7 +136,7 @@
   }
   function switcherHtml() {
     const s = curStore();
-    const items = state.stores.map((x) => `<button type="button" data-action="pick-store" data-id="${esc(x.id)}" aria-current="${x.id === s.id}"><strong class="small">${esc(x.name || '（店舗名未入力）')}</strong><span class="muted small">${esc(x.cat)}${x.kwArea && x.kwArea[0] ? '／' + esc(x.kwArea[0]) : ''}</span></button>`).join('');
+    const items = state.stores.map((x) => `<button type="button" data-action="pick-store" data-id="${esc(x.id)}" aria-current="${x.id === s.id}"><strong class="small">${esc(x.name || '（店舗名未入力）')}</strong><span class="muted small">${x.kwArea && x.kwArea[0] ? esc(x.kwArea[0]) : '地域未設定'}</span></button>`).join('');
     return `<button type="button" class="btn btn-secondary switcher-btn" data-action="toggle-menu" aria-expanded="${ui.menu}" aria-controls="store-menu" aria-label="店舗を切り替える。現在：${esc(s.name || '未入力')}"><span class="muted" style="font-weight:500">店舗</span><span>${esc(s.name || '（未入力）')}</span>${icon('chev')}</button>
       <div class="menu" id="store-menu" ${ui.menu ? '' : 'hidden'}>${items}<a href="#/settings">${icon('plus')}&nbsp;店舗を追加・設定</a></div>`;
   }
@@ -365,7 +364,7 @@
     </div>`;
   }
   function storeTabs() {
-    $('#store-tabs').innerHTML = state.stores.map((s) => `<button type="button" class="store-tab" data-action="sel-store" data-id="${esc(s.id)}" aria-pressed="${s.id === ui.sel}"><strong class="small">${esc(s.name || '（店舗名未入力）')}</strong><small>${esc(s.cat)}／${esc((s.kwArea && s.kwArea[0]) || '地域未設定')}</small></button>`).join('')
+    $('#store-tabs').innerHTML = state.stores.map((s) => `<button type="button" class="store-tab" data-action="sel-store" data-id="${esc(s.id)}" aria-pressed="${s.id === ui.sel}"><strong class="small">${esc(s.name || '（店舗名未入力）')}</strong><small>${esc((s.kwArea && s.kwArea[0]) || '地域未設定')}</small></button>`).join('')
       + `<button type="button" class="btn btn-outline" data-action="add-store" style="min-height:56px;flex:none">${icon('plus')}店舗を追加</button>`;
   }
   function storeForm() {
@@ -373,10 +372,7 @@
     $('#store-form-wrap').innerHTML = `
     <section class="card stack" aria-labelledby="sf-h">
       <div class="row row-between"><h2 id="sf-h">${esc(s.name || '新しい店舗')} の設定</h2><span class="small" style="color:var(--brand);font-weight:700" id="saved" aria-live="polite"></span></div>
-      <div class="cols cols-3">
-        <div class="field"><label for="f-name">店舗名</label><input class="input" id="f-name" data-f="name" value="${esc(s.name)}" placeholder="例）駅前ビストロ" autocomplete="off"></div>
-        <div class="field"><label for="f-cat">カテゴリ</label><select class="select" id="f-cat" data-f="cat">${CATS.map((c) => `<option ${c === s.cat ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
-      </div>
+      <div class="field"><label for="f-name">店舗名</label><input class="input" id="f-name" data-f="name" value="${esc(s.name)}" placeholder="例）駅前ビストロ" autocomplete="off"></div>
       <div class="field"><label for="f-intro">紹介文（お店の特徴・強み）</label><textarea class="textarea" id="f-intro" data-f="intro" rows="4" style="min-height:100px" placeholder="お店の特徴や大切にしていることを書いてください" aria-describedby="intro-h">${esc(s.intro)}</textarea><p class="help" id="intro-h">AIの返信生成に接続すると、返信がお店らしくなるよう参考にします。</p></div>
       ${kwBlock('area', '地域キーワード', '例）渋谷、渋谷駅、道玄坂', '地域を表す言葉（複数）。')}
       ${kwBlock('meo', 'MEOキーワード', '例）寿司、ランチ、個室', '検索されたい言葉（複数）。')}
@@ -499,7 +495,6 @@
   document.addEventListener('change', (e) => {
     const t = e.target;
     if (t.id === 'hs') { ui.hf.store = t.value; historyRows(); }
-    else if (t.id === 'f-cat') { state.stores.find((x) => x.id === ui.sel).cat = t.value; saved(); storeTabs(); }
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && /^kw-new-(area|meo)$/.test(e.target.id)) { e.preventDefault(); addKw(e.target.id.slice(7)); }

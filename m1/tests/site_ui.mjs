@@ -32,6 +32,7 @@ rec('エラー：分かりやすい文言が、通知される（「失敗しま
   w2.localStorage.setItem('meo-reply-maker.v1', JSON.stringify({ user: null, currentStoreId: 'o1', stores: [{ id: 'o1', name: '旧い形式の店', cat: '飲食店', area: '新宿', intro: '', kw: ['ランチ', 'ディナー'], sign: '', mood: 0, len: 2 }], history: [] }));
   w2.generateReplies = async () => []; w2.location.hash = '#/settings'; w2.eval(appjs); await wait(600);
   rec('店舗設定：「地域名」の欄が、ない。「返信の長さ」の選択（短め・ふつう・長め）も、ない', !d2.querySelector('#f-area') && !/地域名/.test(d2.body.textContent.replace(/地域キーワード/g, '')) && !d2.querySelector('[data-action=def-len]') && !/短め|長め/.test(d2.body.textContent));
+  rec('店舗設定：「カテゴリ」の欄が、ない（返信に影響しないため）。店舗の一覧にも、出ない', !d2.querySelector('#f-cat') && !/カテゴリ/.test(d2.body.textContent) && !/飲食店／/.test(d2.body.textContent));
   rec('店舗設定：地域キーワードと、MEOキーワードの、2つの欄（それぞれ、複数）', !!d2.querySelector('#kw-new-area') && !!d2.querySelector('#kw-new-meo') && /地域キーワード/.test(d2.body.textContent) && /MEOキーワード/.test(d2.body.textContent));
   const chips = (kind) => [...d2.querySelectorAll('#kw-list-' + kind + ' .kw')].map(x => x.firstChild.textContent);
   rec('旧い保存データの移行：地域名→地域キーワード、キーワード→MEOキーワード（内容を、失わない）', JSON.stringify(chips('area')) === '["新宿"]' && JSON.stringify(chips('meo')) === '["ランチ","ディナー"]', JSON.stringify([chips('area'), chips('meo')]));
