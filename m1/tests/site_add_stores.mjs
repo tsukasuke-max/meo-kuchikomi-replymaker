@@ -12,6 +12,7 @@ rec('確認：空の一覧は、エラー', validate([]).length === 1);
 const s1 = buildStore(good({ kwArea: ['木更津', '木更津', ' 千葉 '], kwMeo: ['ランチ'] }), { now: 1000, rand: () => 0.123456789 });
 rec('1店舗：画面と同じ形（id・name・intro・kwArea・kwMeo・sign・mood・createdAt）。キーワードは、重複を除き、前後の空白を取る。雰囲気は、数値（落ち着いた=2）',
   s1.name === '架空店A' && JSON.stringify(s1.kwArea) === '["木更津","千葉"]' && s1.mood === 2 && s1.sign === '' && s1.createdAt === 1000 && typeof s1.id === 'string' && s1.id.length > 3 && !('cat' in s1));
+rec('紹介文は、1文字も、変えない（前後の空白・改行・連続した空白も、そのまま）', (() => { const t = '  \n先頭と末尾に空白  と\n\n\n改行があり、 連続した 空白も、ある。\n '; return buildStore(good({ intro: t })).intro === t; })());
 rec('1店舗：比較値 h が、画面（sync.js）と、同じ式で、付く', s1.h === storeKey(s1) && s1.updatedAt === 1000);
 
 const before = { stores: [{ id: 'x1', name: '既存の店', intro: '', kwArea: [], kwMeo: [], sign: '', mood: 0, createdAt: 1, updatedAt: 5, h: 'h' }], history: [{ id: 'h1', review: '口コミ' }], deleted: {}, histDeleted: {}, currentStoreId: 'x1' };

@@ -82,8 +82,10 @@ try {
   const chk = parseState(await readRemote(c, path0));
   const names = chk.state.stores.map(s => s.name);
   const ok = chk.rev === next.rev && r.added.every(n => names.includes(n)) && chk.state.stores.length === cur.state.stores.length + r.added.length && (chk.state.history || []).length === (cur.state.history || []).length;
-  console.log(ok ? `\n完了：${r.added.length}店舗を追加しました（rev ${chk.rev}）。ブラウザは、20秒ほどで、自動で、反映します（すぐ見るには、再読み込み）` : '\n【警告】書いた後の確認で、想定と違いました。バックアップから、戻せます：' + bfile);
-  process.exit(ok ? 0 : 2);
+  const verbatim = list.filter(x => r.added.includes(x.name.trim())).every(x => (chk.state.stores.find(s => s.name === x.name.trim()) || {}).intro === String(x.intro || ''));   // 紹介文が、元のファイルと、完全に、一致するか
+  if (!verbatim) console.log('\n【警告】紹介文が、元のファイルと、一致しない店舗が、あります');
+  console.log(ok && verbatim ? `\n完了：${r.added.length}店舗を追加しました（rev ${chk.rev}）。紹介文は、元のファイルと、完全に一致（${r.added.length}店舗）。ブラウザは、20秒ほどで、自動で、反映します（すぐ見るには、再読み込み）` : '\n【警告】書いた後の確認で、想定と違いました。バックアップから、戻せます：' + bfile);
+  process.exit(ok && verbatim ? 0 : 2);
 } catch (e) {
   console.error('失敗：' + e.message);
   process.exit(1);

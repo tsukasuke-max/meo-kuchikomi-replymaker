@@ -35,7 +35,8 @@ export function validate(list) {
 export function buildStore(x, { now = Date.now(), rand = Math.random, offset = 0 } = {}) {
   const dedup = (a) => [...new Set(a.map(v => v.trim()).filter(Boolean))];
   const s = {
-    id: uid(rand), name: x.name.trim(), intro: String(x.intro || '').trim(),
+    id: uid(rand), name: x.name.trim(), intro: String(x.intro || ''),   // 紹介文は、1文字も、変えない（前後の空白・改行も、そのまま）
+   
     kwArea: dedup(x.kwArea), kwMeo: dedup(x.kwMeo), sign: String(x.sign || '').trim(),
     mood: Number.isInteger(x.mood) ? x.mood : MOODS[x.mood], createdAt: now + offset,
   };
