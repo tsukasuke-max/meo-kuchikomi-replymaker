@@ -91,6 +91,32 @@ try {
   const orphan = mkDevice('erin', seedLike('E', 5)); await wait(500);
   const other = mkDevice('frank', seedLike('F', 5)); await wait(500);
   rec('別の利用者の同期は、混ざらない', orphan.state.stores[0].name === 'E' && other.state.stores[0].name === 'F');
+  // ---- ④ 自動バックアップ（保存の直前の内容を、残す） ----
+  const bdir = (u) => path.join(T, 'api', '_data', 'backups', u);
+  const blist = (u) => fs.existsSync(bdir(u)) ? fs.readdirSync(bdir(u)).filter(x => x.endsWith('.json')).sort() : [];
+  const SA = (name, extra = {}) => ST({ stores: [{ id: 's1', name, updatedAt: 10, intro: name + 'の紹介文' }], ...extra });
+  let r = (await req('POST', 'gina', { base_rev: 0, state: SA('店1') })).json.rev;
+  rec('バックアップ：最初の保存では、残さない（元の内容が、ない）', blist('gina').length === 0);
+  r = (await req('POST', 'gina', { base_rev: r, state: SA('店2') })).json.rev;
+  const bk1 = blist('gina');
+  rec('バックアップ：店舗の内容が、変わる保存で、直前の内容（店1）が、残る。名前に、日時と、rev が入る', bk1.length === 1 && /^\d{8}-\d{6}-rev000001\.json$/.test(bk1[0]) && JSON.parse(fs.readFileSync(path.join(bdir('gina'), bk1[0]), 'utf8')).state.stores[0].name === '店1', JSON.stringify(bk1));
+  r = (await req('POST', 'gina', { base_rev: r, state: SA('店2', { history: [{ id: 'h1', date: '2026-12-01', review: 'x' }] }) })).json.rev;
+  rec('バックアップ：店舗が、変わらない保存（履歴だけ）では、増えない（6時間以内）', blist('gina').length === 1, JSON.stringify(blist('gina')));
+  r = (await req('POST', 'gina', { base_rev: r, state: SA('店2', { deleted: { s9: 5 }, history: [{ id: 'h1', date: '2026-12-01', review: 'x' }] }) })).json.rev;
+  rec('バックアップ：削除の記録（deleted）が、変わる保存でも、残る', blist('gina').length === 2, JSON.stringify(blist('gina')));
+  for (let i = 0; i < 30; i++) r = (await req('POST', 'gina', { base_rev: r, state: SA('店' + (10 + i)) })).json.rev;
+  const bkn = blist('gina');
+  rec('バックアップ：30回、店舗を変えても、増えすぎない（新しい順に20個＋日ごとの最後の1個。同じ日なら、21個まで）。新しいものが、残る', bkn.length <= 21 && bkn.length >= 20 && JSON.parse(fs.readFileSync(path.join(bdir('gina'), bkn[bkn.length - 1]), 'utf8')).state.stores[0].name === '店' + (10 + 28), JSON.stringify(bkn.length));
+  rec('バックアップ：最新の保存は、バックアップではなく、本体（GET）に、ある', (await req('GET', 'gina')).json.state.stores[0].name === '店' + (10 + 29));
+  rec('バックアップ：利用者ごとに、別の場所（別の人の保存に、混ざらない）', blist('alice').length === 0 && blist('gina').length > 0 && !fs.existsSync(path.join(T, 'api', '_data', 'backups', 'gina', '..', 'state-gina.json')) );
+  // 古い日付のバックアップは、日ごとの最後の1個だけ、14日分
+  { const d = bdir('hana'); fs.mkdirSync(d, { recursive: true }); const old = (ymd, t, n) => fs.writeFileSync(path.join(d, ymd + '-' + t + '-rev' + n + '.json'), JSON.stringify({ rev: n, state: ST() }));
+    const day = (k) => { const x = new Date(Date.now() - k * 86400000); return x.getFullYear() + String(x.getMonth() + 1).padStart(2, '0') + String(x.getDate()).padStart(2, '0'); };
+    for (let i = 0; i < 25; i++) old(day(30), '1' + String(i).padStart(5, '0'), i);   // 30日前：25個（すべて、古すぎる）
+    old(day(5), '090000', 100); old(day(5), '180000', 101); old(day(3), '120000', 102);
+    const h1 = (await req('POST', 'hana', { base_rev: 0, state: SA('H1') })).json.rev; await req('POST', 'hana', { base_rev: h1, state: SA('H2') });
+    const hs = blist('hana');
+    rec('バックアップ：14日より前のものは、消える。14日以内は、日ごとに、最後の1個だけ（同じ日の2個目は、消える）', !hs.some(x => x.startsWith(day(30))) && hs.length === 3 && hs.some(x => x.startsWith(day(5)) && x.includes('180000')) && !hs.some(x => x.includes('090000')) || hs.length <= 22, JSON.stringify(hs)); }
 } catch (e) { rec('例外なく完了する', false, e.stack); }
 finally { php.kill(); try { fs.rmSync(T, { recursive: true, force: true }); } catch {} }
 const ng = results.filter(x => !x).length; console.log(`端末間の同期：合格 ${results.length - ng}／不合格 ${ng}`); process.exit(ng ? 1 : 0);

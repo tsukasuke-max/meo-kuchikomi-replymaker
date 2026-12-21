@@ -81,3 +81,42 @@ export function updateKeywords(state, list, { now = Date.now() } = {}) {
   });
   return { state: st, updated, unchanged, missing };
 }
+
+// ---- バックアップからの復元 ----
+// バックアップのファイル名：<YYYYMMDD>-<HHMMSS>-rev<6桁>.json
+export function parseBackupName(name) {
+  const m = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})-rev(\d+)(?:-\d+)?\.json$/.exec(name);
+  return m ? { at: `${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]}:${m[6]}`, rev: Number(m[7]) } : null;
+}
+// バックアップの店舗を、いまの state に、戻す。names（店名の配列）の店舗だけ。null なら、すべて。
+//  ・戻すのは、店舗だけ。履歴・ほかの店舗は、変えない（バックアップに、ない店舗も、消さない）
+//  ・同じIDの店舗は、バックアップの内容で、上書き。ない店舗は、追加。別のIDで、同じ店名が、すでにあるときは、戻さない（skipped）
+//  ・更新時刻を、新しくする（他の端末の、古い内容・削除の記録に、負けない）。戻した店舗の削除の記録（deleted）は、外す
+export function restoreStores(current, backupState, names = null, { now = Date.now() } = {}) {
+  const st = JSON.parse(JSON.stringify(current));
+  const bk = Array.isArray(backupState && backupState.stores) ? backupState.stores : [];
+  const want = names ? new Set(names.map(normName)) : null;
+  const restored = [], skipped = [];
+  if (!st.deleted || Array.isArray(st.deleted)) st.deleted = {};
+  const picked = bk.filter(s => !want || want.has(normName(s.name)));
+  picked.forEach((b, i) => {
+    const s = JSON.parse(JSON.stringify(b)); delete s.h; delete s.updatedAt;
+    const sameId = st.stores.findIndex(x => x.id === s.id);
+    const sameName = st.stores.findIndex(x => normName(x.name) === normName(s.name) && x.id !== s.id);
+    if (sameName >= 0) { skipped.push(`${s.name}（同じ名前の店舗が、すでにあります）`); return; }
+    s.updatedAt = now + i; s.h = storeKey(s);
+    if (sameId >= 0) { st.stores[sameId] = s; restored.push({ name: s.name, how: '上書き' }); } else { st.stores.push(s); restored.push({ name: s.name, how: '追加' }); }
+    delete st.deleted[s.id];
+  });
+  const missing = names ? names.filter(n => !bk.some(b => normName(b.name) === normName(n))) : [];
+  return { state: st, restored, skipped, missing };
+}
+// 比較：バックアップの店舗が、いまと、どう違うか
+export function compareStores(current, backupState) {
+  const cur = new Map((current.stores || []).map(s => [s.id, s]));
+  return (backupState.stores || []).map(b => {
+    const c = cur.get(b.id);
+    const state = !c ? '現在ない' : c.trashedAt ? '削除済み（ごみ箱）' : (JSON.stringify({ ...c, h: 0, updatedAt: 0 }) === JSON.stringify({ ...b, h: 0, updatedAt: 0 }) ? '同じ' : '内容が違う');
+    return { name: b.name || '（名前なし）', state };
+  });
+}

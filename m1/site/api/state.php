@@ -56,7 +56,8 @@ $file = $dataDir . '/state-' . $user . '.json';
 $fp = @fopen($file, 'c+');
 if (!$fp) fail(500, 'config', 'サーバーの書き込み設定（_data）が、不正です');
 flock($fp, LOCK_EX);
-$cur = json_decode((string)stream_get_contents($fp));   // 連想配列にしない（空のオブジェクト {} を、そのまま、保つ）
+$curRaw = (string)stream_get_contents($fp);
+$cur = json_decode($curRaw);   // 連想配列にしない（空のオブジェクト {} を、そのまま、保つ）
 $rev = (is_object($cur) && isset($cur->rev)) ? (int)$cur->rev : 0;
 $state = (is_object($cur) && isset($cur->state)) ? $cur->state : null;
 
@@ -76,6 +77,30 @@ if ((int)$req->base_rev !== $rev) {   // 別の端末が、先に、保存した
     echo json_encode(['error' => ['code' => 'conflict', 'message' => '別の端末が、先に、保存しました'], 'rev' => $rev, 'state' => $state], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
 }
+// バックアップ：保存の直前の内容を、別のファイルに、残す（誤って、店舗を消した・紹介文を空にした、などから、戻せるように）。保存の失敗には、しない
+//   残す条件：店舗の内容（stores・deleted）が、変わるとき／最後のバックアップから、6時間以上たったとき
+//   残す数：新しい順に、20個。それより古いものは、日ごとに、最後の1個を、14日分。あとは、消す。場所：_data/backups/<利用者名>/（外からは、読めない）
+function backup_state(string $dataDir, string $user, string $raw, int $rev, bool $storesChanged): void {
+    if ($raw === '' || $rev < 1) return;
+    $dir = $dataDir . '/backups/' . $user;
+    if (!is_dir($dir) && !@mkdir($dir, 0700, true)) return;
+    $files = glob($dir . '/*.json') ?: [];
+    sort($files);
+    $newest = $files ? (int)@filemtime(end($files)) : 0;
+    if (!$storesChanged && $files && (time() - $newest) < 6 * 3600) return;
+    $base = $dir . '/' . date('Ymd-His') . '-rev' . sprintf('%06d', $rev);   // rev を、6桁に（同じ1秒に、続けて保存しても、名前の順が、新旧の順になる）
+    $name = $base . '.json'; for ($n = 2; is_file($name) && $n < 50; $n++) $name = $base . '-' . $n . '.json';
+    if (@file_put_contents($name, $raw, LOCK_EX) === false) return;
+    @chmod($name, 0600);
+    $files[] = $name; rsort($files);   // 新しい順
+    $keep = array_slice($files, 0, 20); $perDay = []; $limit = date('Ymd', time() - 14 * 86400);
+    foreach (array_slice($files, 20) as $x) { $d = substr(basename($x), 0, 8); if ($d >= $limit && !isset($perDay[$d])) { $perDay[$d] = true; $keep[] = $x; } }
+    foreach ($files as $x) if (!in_array($x, $keep, true)) @unlink($x);
+}
+try {
+    $storesChanged = ($state === null) || json_encode($state->stores ?? null) !== json_encode($req->state->stores ?? null) || json_encode($state->deleted ?? null) !== json_encode($req->state->deleted ?? null);
+    if ($state !== null) backup_state($dataDir, $user, $curRaw, $rev, $storesChanged);
+} catch (Throwable $e) { /* バックアップの失敗で、保存を、止めない */ }
 $new = ['rev' => $rev + 1, 'updated_at' => date('c'), 'state' => $req->state];
 $json = json_encode($new, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 ftruncate($fp, 0); rewind($fp); fwrite($fp, $json); fflush($fp); flock($fp, LOCK_UN); fclose($fp);

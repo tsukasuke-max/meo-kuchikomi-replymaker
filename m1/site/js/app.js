@@ -54,7 +54,24 @@
   const saveLocal = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* storage full or blocked */ } };
   // 変更を保存：この端末に保存し、変わった店舗に、更新時刻を付け、サーバーへ送る（他の端末に、すぐ、反映される）
   const save = () => { window.M1Sync.touch(state); saveLocal(); window.M1Sync.schedule(); };
-  const curStore = () => state.stores.find((s) => s.id === state.currentStoreId) || state.stores[0];
+  // 削除した店舗は、30日間、「削除した店舗」に残す（trashedAt を付けるだけ。同期の仕組みに、そのまま、乗る）。30日を過ぎたら、完全に消す
+  const TRASH_DAYS = 30, DAY_MS = 86400000;
+  const live = () => state.stores.filter((s) => !s.trashedAt);
+  const trashed = () => state.stores.filter((s) => s.trashedAt).sort((a, b) => b.trashedAt - a.trashedAt);
+  function normalizeTrash() {   // 期限切れを、完全に消す／使える店舗が、1つもないときは、いちばん新しく削除した店舗を、戻す（なければ、新しく作る）。変えたら true
+    let changed = false;
+    const now = Date.now();
+    for (const t of trashed()) if (now - t.trashedAt > TRASH_DAYS * DAY_MS) { state.stores = state.stores.filter((x) => x.id !== t.id); state.deleted[t.id] = now; changed = true; }
+    if (!live().length) { const t = trashed()[0]; if (t) delete t.trashedAt; else state.stores.push(newStore({ createdAt: now })); changed = true; }
+    if (!live().some((x) => x.id === state.currentStoreId)) { state.currentStoreId = live()[0].id; changed = true; }
+    return changed;
+  }
+  function restoreStore(id) {
+    const t = state.stores.find((x) => x.id === id); if (!t || !t.trashedAt) return;
+    delete t.trashedAt; ui.sel = t.id; save(); render(false); toast('店舗を、元に戻しました。');
+  }
+  const curStore = () => live().find((s) => s.id === state.currentStoreId) || live()[0];
+  const trashFixed = normalizeTrash();   // 画面の準備より、先に、整える（使える店舗が、1つもない状態で、開いても、止まらない）
 
   // 画面だけの一時状態
   const ui = { draft: null, results: null, status: 'idle', hf: { q: '', store: 'all', stars: 'all' }, sel: null, copiedIdx: -1, menu: false };
@@ -136,7 +153,7 @@
   }
   function switcherHtml() {
     const s = curStore();
-    const items = state.stores.map((x) => `<button type="button" data-action="pick-store" data-id="${esc(x.id)}" aria-current="${x.id === s.id}"><strong class="small">${esc(x.name || '（店舗名未入力）')}</strong><span class="muted small">${x.kwArea && x.kwArea[0] ? esc(x.kwArea[0]) : '地域未設定'}</span></button>`).join('');
+    const items = live().map((x) => `<button type="button" data-action="pick-store" data-id="${esc(x.id)}" aria-current="${x.id === s.id}"><strong class="small">${esc(x.name || '（店舗名未入力）')}</strong><span class="muted small">${x.kwArea && x.kwArea[0] ? esc(x.kwArea[0]) : '地域未設定'}</span></button>`).join('');
     return `<button type="button" class="btn btn-secondary switcher-btn" data-action="toggle-menu" aria-expanded="${ui.menu}" aria-controls="store-menu" aria-label="店舗を切り替える。現在：${esc(s.name || '未入力')}"><span class="muted" style="font-weight:500">店舗</span><span>${esc(s.name || '（未入力）')}</span>${icon('chev')}</button>
       <div class="menu" id="store-menu" ${ui.menu ? '' : 'hidden'}>${items}<a href="#/settings">${icon('plus')}&nbsp;店舗を追加・設定</a></div>`;
   }
@@ -327,7 +344,7 @@
     <div class="page-head"><h1>返信履歴</h1><p class="muted">コピーした返信が保存されます。あとから探してもう一度使えます。</p></div>
     <div class="row" style="align-items:stretch">
       <div class="field" style="flex:1 1 240px"><label class="sr-only" for="hq">キーワードで検索</label><input class="input" id="hq" type="search" placeholder="クチコミや返信の言葉で検索" value="${esc(f.q)}"></div>
-      <div class="field"><label class="sr-only" for="hs">店舗で絞り込み</label><select class="select" id="hs"><option value="all">すべての店舗</option>${state.stores.map((s) => `<option value="${esc(s.id)}" ${f.store === s.id ? 'selected' : ''}>${esc(s.name || '（店舗名未入力）')}</option>`).join('')}</select></div>
+      <div class="field"><label class="sr-only" for="hs">店舗で絞り込み</label><select class="select" id="hs"><option value="all">すべての店舗</option>${live().map((s) => `<option value="${esc(s.id)}" ${f.store === s.id ? 'selected' : ''}>${esc(s.name || '（店舗名未入力）')}</option>`).join('')}</select></div>
       <div class="seg" role="group" aria-label="星評価で絞り込み" style="min-width:260px">${[['all', 'すべて'], ['high', '星4〜5'], ['low', '星1〜3']].map(([v, l]) => `<button type="button" data-action="hstars" data-v="${v}" aria-pressed="${f.stars === v}">${l}</button>`).join('')}</div>
     </div>
     <p class="muted small" id="hcount" aria-live="polite"></p>
@@ -355,7 +372,7 @@
 
   /* ---------- Settings ---------- */
   function viewSettings() {
-    if (!state.stores.some((s) => s.id === ui.sel)) ui.sel = state.currentStoreId;
+    if (!live().some((s) => s.id === ui.sel)) ui.sel = state.currentStoreId;
     return `
     <div class="page-head"><h1>店舗設定</h1><p class="muted">ここで登録した情報が、返信文に自然に反映されます。変更は自動で保存されます。</p></div>
     <div class="grid-2 grid-settings">
@@ -364,8 +381,13 @@
     </div>`;
   }
   function storeTabs() {
-    $('#store-tabs').innerHTML = state.stores.map((s) => `<button type="button" class="store-tab" data-action="sel-store" data-id="${esc(s.id)}" aria-pressed="${s.id === ui.sel}"><strong class="small">${esc(s.name || '（店舗名未入力）')}</strong><small>${esc((s.kwArea && s.kwArea[0]) || '地域未設定')}</small></button>`).join('')
+    $('#store-tabs').innerHTML = live().map((s) => `<button type="button" class="store-tab" data-action="sel-store" data-id="${esc(s.id)}" aria-pressed="${s.id === ui.sel}"><strong class="small">${esc(s.name || '（店舗名未入力）')}</strong><small>${esc((s.kwArea && s.kwArea[0]) || '地域未設定')}</small></button>`).join('')
       + `<button type="button" class="btn btn-outline" data-action="add-store" style="min-height:56px;flex:none">${icon('plus')}店舗を追加</button>`;
+  }
+  function trashHtml() {
+    const tr = trashed(); const now = Date.now();
+    const rows = tr.map((t) => { const left = Math.max(0, Math.ceil((t.trashedAt + TRASH_DAYS * DAY_MS - now) / DAY_MS)); const d = new Date(t.trashedAt); return `<li><div><strong class="small">${esc(t.name || '（店舗名未入力）')}</strong><br><span class="muted small">${d.getMonth() + 1}月${d.getDate()}日に削除／あと${left}日で、完全に消えます</span></div><div class="row" style="gap:8px"><button type="button" class="btn btn-secondary" data-action="restore-store" data-id="${esc(t.id)}">元に戻す</button><button type="button" class="btn btn-text" data-action="purge-store" data-id="${esc(t.id)}" style="color:var(--danger)">完全に削除</button></div></li>`; }).join('');
+    return `<section class="card stack" aria-labelledby="trash-h"><h2 id="trash-h">削除した店舗</h2>${tr.length ? `<p class="muted small">削除から${TRASH_DAYS}日間は、ここに残り、元に戻せます。</p><ul class="trash-list">${rows}</ul>` : '<p class="muted small">削除した店舗は、ありません。</p>'}</section>`;
   }
   function storeForm() {
     const s = state.stores.find((x) => x.id === ui.sel);
@@ -381,11 +403,12 @@
       <div class="box" style="gap:16px">
         <fieldset class="field"><legend>返信の雰囲気（初期値）</legend><div class="chips">${MOODS.map((m, i) => `<button type="button" class="chip" data-action="def-mood" data-i="${i}" aria-pressed="${s.mood === i}">${m.label}</button>`).join('')}</div></fieldset>
       </div>
-      <div class="row row-between"><button type="button" class="btn btn-text" data-action="del-store" style="color:var(--danger)" ${state.stores.length < 2 ? 'disabled' : ''}>${icon('trash')}この店舗を削除</button></div>
+      <div class="row row-between"><button type="button" class="btn btn-text" data-action="del-store" style="color:var(--danger)" ${live().length < 2 ? 'disabled' : ''}>${icon('trash')}この店舗を削除</button></div>
     </section>
+    ${trashHtml()}
     <section class="card stack" aria-labelledby="acc-h"><h2 id="acc-h">アカウント</h2>
       <p class="muted">${esc(state.user.email)}</p>
-      <p class="muted small">このサイトは、ID・パスワードを知っている人だけが、使えます。店舗の設定・履歴は、このブラウザの中だけに、保存されます（別の端末・別のブラウザには、引き継がれません）。</p></section>`;
+      <p class="muted small">このサイトは、ID・パスワードを知っている人だけが、使えます。店舗の設定・履歴は、サーバーに保存され、同じID・パスワードでログインした、ほかの端末にも、反映されます。</p></section>`;
     kwList();
   }
   const KW_KINDS = { area: { key: 'kwArea', max: 20 }, meo: { key: 'kwMeo', max: 20 } };
@@ -454,7 +477,7 @@
       case 'hcopy': { const h = state.history.find((x) => x.id === t.dataset.id); try { await navigator.clipboard.writeText(h.reply); } catch (err) { /* ignore */ } toast('コピーしました。'); break; }
       case 'hredo': {
         const h = state.history.find((x) => x.id === t.dataset.id);
-        if (state.stores.some((s) => s.id === h.storeId)) state.currentStoreId = h.storeId;
+        if (live().some((s) => s.id === h.storeId)) state.currentStoreId = h.storeId;
         resetDraft(false); ui.draft.review = h.review; ui.draft.rating = h.rating; ui.draft.mood = h.mood;
         ui.results = null; ui.status = 'idle'; save(); go('reply'); break;
       }
@@ -466,10 +489,19 @@
       case 'add-store': { const s = newStore(); state.stores.push(s); ui.sel = s.id; save(); storeTabs(); storeForm(); $('#f-name').focus(); break; }
       case 'del-store': {
         const s = state.stores.find((x) => x.id === ui.sel);
-        if (await confirmDialog(`「${s.name || '新しい店舗'}」を削除しますか？`, 'この店舗の設定が削除されます。履歴は残ります。', '削除する')) {
-          state.stores = state.stores.filter((x) => x.id !== s.id); state.deleted[s.id] = Date.now();
-          if (state.currentStoreId === s.id) { state.currentStoreId = state.stores[0].id; resetDraft(true); }
-          ui.sel = state.currentStoreId; save(); render(false); toast('店舗を削除しました。');
+        if (!s || live().length < 2) break;
+        if (await confirmDialog(`「${s.name || '新しい店舗'}」を削除しますか？`, '削除した店舗は、30日間、「削除した店舗」に残り、元に戻せます。履歴は残ります。', '削除する')) {
+          s.trashedAt = Date.now();
+          if (state.currentStoreId === s.id) { state.currentStoreId = live()[0].id; resetDraft(true); }
+          ui.sel = state.currentStoreId; save(); render(false);
+          toast('店舗を削除しました。', { label: '元に戻す', fn: () => restoreStore(s.id) });
+        } break;
+      }
+      case 'restore-store': restoreStore(t.dataset.id); break;
+      case 'purge-store': {
+        const s = state.stores.find((x) => x.id === t.dataset.id); if (!s || !s.trashedAt) break;
+        if (await confirmDialog(`「${s.name || '名前のない店舗'}」を、完全に削除しますか？`, 'この店舗の設定（紹介文・キーワードなど）は、元に戻せなくなります。', '完全に削除する')) {
+          state.stores = state.stores.filter((x) => x.id !== s.id); state.deleted[s.id] = Date.now(); save(); render(false); toast('完全に削除しました。');
         } break;
       }
       case 'add-kw': addKw(t.dataset.kind); break;
@@ -509,11 +541,12 @@
   document.addEventListener('focusout', () => { setTimeout(() => { if (pendingRender && !typing()) { pendingRender = false; render(false); } }, 50); });
   function applyRemote(m) {   // 他の端末の変更を、この端末に、反映
     state.stores = m.stores.length ? m.stores : state.stores; state.history = m.history; state.deleted = m.deleted; state.histDeleted = m.histDeleted;
-    if (!state.stores.some((x) => x.id === state.currentStoreId)) state.currentStoreId = state.stores[0].id;
-    if (!state.stores.some((x) => x.id === ui.sel)) ui.sel = state.currentStoreId;
+    normalizeTrash();
+    if (!live().some((x) => x.id === ui.sel)) ui.sel = state.currentStoreId;
     saveLocal();
   }
   function afterRemote() { if (typing()) pendingRender = true; else render(false); toast('他の端末の変更を、反映しました。'); }
+  if (trashFixed || normalizeTrash()) save();   // 起動時：期限切れの、削除した店舗を、完全に消す
   window.M1Sync.start({ get: () => state, set: applyRemote, onRemote: afterRemote, onStatus: (s) => { const el = $('#sync-status'); if (el) el.textContent = syncText(s); } });
 
   /* ---------- start ---------- */
