@@ -63,3 +63,21 @@ export function mergeStores(state, list, opts = {}) {
   });
   return { state: st, added, skipped };
 }
+
+// 既存の店舗の、キーワードだけを、更新する（店名で、探す）。ほかの項目・ほかの店舗・履歴は、変えない。
+// 戻り値：{ state（新しいもの）, updated（名前）, unchanged（すでに同じ）, missing（見つからない） }
+export function updateKeywords(state, list, { now = Date.now() } = {}) {
+  const st = JSON.parse(JSON.stringify(state));
+  const byName = new Map(st.stores.map(s => [normName(s.name), s]));
+  const updated = [], unchanged = [], missing = [];
+  const dedup = (a) => [...new Set(a.map(v => v.trim()).filter(Boolean))];
+  list.forEach((x, i) => {
+    const s = byName.get(normName(x.name));
+    if (!s) { missing.push(x.name.trim()); return; }
+    const a = dedup(x.kwArea), m = dedup(x.kwMeo);
+    if (JSON.stringify(s.kwArea) === JSON.stringify(a) && JSON.stringify(s.kwMeo) === JSON.stringify(m)) { unchanged.push(s.name); return; }
+    s.kwArea = a; s.kwMeo = m; s.h = storeKey(s); s.updatedAt = now + i;   // 新しい更新時刻：別の端末の古い内容に、負けない
+    updated.push(s.name);
+  });
+  return { state: st, updated, unchanged, missing };
+}

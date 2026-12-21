@@ -2,6 +2,7 @@
 //   使い方：
 //     node scripts/site_add_stores.mjs              ← 確認だけ（読み取りのみ。サーバーに、書かない）
 //     node scripts/site_add_stores.mjs --go         ← 足して、書き戻す（書き戻す前に、元のファイルを、手元に、バックアップ）
+//     --update-keywords     すでにある店舗の、キーワード（地域・MEO）だけを、ファイルの内容に、更新する（紹介文など、ほかは、変えない。店舗の追加は、しない）
 //     --stores <ファイル>   追加する店舗のJSON（既定：<M1_HOME>/stores_to_add.json。リポジトリの外に、置く。お客様の情報を、Gitに入れない）
 //     --user <利用者名>     保存ファイルの利用者名（保存ファイルが、1つだけなら、省略できる）
 //     --config <ファイル>   FTPの設定（既定：<M1_HOME>/deploy_site.json。deploy_site.mjs と、同じ）
@@ -12,10 +13,11 @@ import path from 'node:path';
 import { Writable, Readable } from 'node:stream';
 import { Client } from 'basic-ftp';
 import { M1_HOME } from '../config.mjs';
-import { validate, mergeStores, MAX_STATE_BYTES } from './site_add_stores_lib.mjs';
+import { validate, mergeStores, updateKeywords, MAX_STATE_BYTES } from './site_add_stores_lib.mjs';
 
 const arg = (n) => { const i = process.argv.indexOf('--' + n); return i > 0 ? process.argv[i + 1] : null; };
 const GO = process.argv.includes('--go');
+const UPD = process.argv.includes('--update-keywords');   // 既存の店舗の、キーワードだけを、更新（ほかは、変えない）
 const die = (m) => { console.error(m); process.exit(1); };
 const STORES = arg('stores') || path.join(M1_HOME, 'stores_to_add.json');
 const CONFIG = arg('config') || path.join(M1_HOME, 'deploy_site.json');
@@ -54,12 +56,19 @@ try {
   const path0 = `${DATA_DIR}/${name}`;
   const buf0 = await readRemote(c, path0);
   const cur = parseState(buf0);
-  const r = mergeStores(cur.state, list);
+  const r = UPD ? updateKeywords(cur.state, list) : mergeStores(cur.state, list);
+  const changed = UPD ? r.updated : r.added;
   console.log(`\n保存ファイル：${name}（rev ${cur.rev}）`);
   console.log(`いまの店舗（${cur.state.stores.length}件）：${cur.state.stores.map(s => s.name || '（名前なし）').join(' ／ ') || 'なし'}／履歴：${(cur.state.history || []).length}件`);
-  console.log(`追加する店舗（${r.added.length}件）：${r.added.join(' ／ ') || 'なし'}`);
-  if (r.skipped.length) console.log(`すでにあるため、追加しない（${r.skipped.length}件）：${r.skipped.join(' ／ ')}`);
-  if (!r.added.length) { console.log('\n追加する店舗が、ありません。終了します'); process.exit(0); }
+  if (UPD) {
+    console.log(`キーワードを更新する店舗（${r.updated.length}件）：${r.updated.join(' ／ ') || 'なし'}`);
+    if (r.unchanged.length) console.log(`すでに同じため、変えない（${r.unchanged.length}件）：${r.unchanged.join(' ／ ')}`);
+    if (r.missing.length) console.log(`サーバーに、ない店舗（${r.missing.length}件）：${r.missing.join(' ／ ')}（追加は、--update-keywords なしで）`);
+  } else {
+    console.log(`追加する店舗（${r.added.length}件）：${r.added.join(' ／ ') || 'なし'}`);
+    if (r.skipped.length) console.log(`すでにあるため、追加しない（${r.skipped.length}件）：${r.skipped.join(' ／ ')}`);
+  }
+  if (!changed.length) { console.log('\n変更する店舗が、ありません。終了します'); process.exit(0); }
   const next = { rev: cur.rev + 1, updated_at: new Date(Date.now() + 9 * 3600e3).toISOString().replace(/\.\d+Z$/, '+09:00'), state: r.state };
   const out = Buffer.from(JSON.stringify(next), 'utf8');
   if (out.length > MAX_STATE_BYTES) die(`保存のデータが、大きすぎます（${out.length}バイト／上限 ${MAX_STATE_BYTES}）。履歴を、減らして、ください`);
@@ -81,10 +90,12 @@ try {
   await c.rename(tmp, path0);
   const chk = parseState(await readRemote(c, path0));
   const names = chk.state.stores.map(s => s.name);
-  const ok = chk.rev === next.rev && r.added.every(n => names.includes(n)) && chk.state.stores.length === cur.state.stores.length + r.added.length && (chk.state.history || []).length === (cur.state.history || []).length;
-  const verbatim = list.filter(x => r.added.includes(x.name.trim())).every(x => (chk.state.stores.find(s => s.name === x.name.trim()) || {}).intro === String(x.intro || ''));   // 紹介文が、元のファイルと、完全に、一致するか
+  const ok = UPD
+    ? chk.rev === next.rev && chk.state.stores.length === cur.state.stores.length && (chk.state.history || []).length === (cur.state.history || []).length && cur.state.stores.every((o, i) => { const n = chk.state.stores[i]; return r.updated.includes(o.name) ? JSON.stringify({ ...o, kwArea: 0, kwMeo: 0, h: 0, updatedAt: 0 }) === JSON.stringify({ ...n, kwArea: 0, kwMeo: 0, h: 0, updatedAt: 0 }) : JSON.stringify(o) === JSON.stringify(n); })
+    : chk.rev === next.rev && r.added.every(n => names.includes(n)) && chk.state.stores.length === cur.state.stores.length + r.added.length && (chk.state.history || []).length === (cur.state.history || []).length;
+  const verbatim = UPD || list.filter(x => r.added.includes(x.name.trim())).every(x => (chk.state.stores.find(s => s.name === x.name.trim()) || {}).intro === String(x.intro || ''));   // 紹介文が、元のファイルと、完全に、一致するか
   if (!verbatim) console.log('\n【警告】紹介文が、元のファイルと、一致しない店舗が、あります');
-  console.log(ok && verbatim ? `\n完了：${r.added.length}店舗を追加しました（rev ${chk.rev}）。紹介文は、元のファイルと、完全に一致（${r.added.length}店舗）。ブラウザは、20秒ほどで、自動で、反映します（すぐ見るには、再読み込み）` : '\n【警告】書いた後の確認で、想定と違いました。バックアップから、戻せます：' + bfile);
+  console.log(ok && verbatim ? `\n完了：${changed.length}店舗${UPD ? 'のキーワードを更新しました' : 'を追加しました'}（rev ${chk.rev}）。${UPD ? 'キーワード以外は、変わっていません。' : `紹介文は、元のファイルと、完全に一致（${r.added.length}店舗）。`}ブラウザは、20秒ほどで、自動で、反映します（すぐ見るには、再読み込み）` : '\n【警告】書いた後の確認で、想定と違いました。バックアップから、戻せます：' + bfile);
   process.exit(ok && verbatim ? 0 : 2);
 } catch (e) {
   console.error('失敗：' + e.message);

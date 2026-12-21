@@ -1,6 +1,6 @@
 // 店舗の追加（scripts/site_add_stores_lib.mjs）の試験。架空のデータのみ。サーバーには、つながない。
 import fs from 'node:fs';
-import { validate, buildStore, mergeStores, storeKey, MAX_INTRO } from '../scripts/site_add_stores_lib.mjs';
+import { validate, buildStore, mergeStores, updateKeywords, storeKey, MAX_INTRO } from '../scripts/site_add_stores_lib.mjs';
 const results = []; const rec = (n, ok, d = '') => { results.push(ok); console.log(`${ok ? '合格' : '不合格'} ${n}${ok ? '' : ' :: ' + d}`); };
 const good = (o = {}) => ({ name: '架空店A', intro: '架空の紹介文。', kwArea: ['木更津'], kwMeo: ['ランチ', 'カフェ'], sign: '', mood: '落ち着いた', ...o });
 
@@ -24,6 +24,14 @@ rec('追加：ID が、重ならない', new Set(m.state.stores.map(s => s.id)).
 rec('追加：2回目は、すべてスキップ（二重に、追加されない）', (() => { const m2 = mergeStores(m.state, [good(), good({ name: '架空店B' })]); return m2.added.length === 0 && m2.skipped.length === 2 && m2.state.stores.length === 3; })());
 rec('追加：空の保存（null）からも、作れる', (() => { const m3 = mergeStores(null, [good()]); return m3.state.stores.length === 1 && Array.isArray(m3.state.history); })());
 rec('追加：IDが、既存と、偶然、同じでも、避ける', (() => { const m4 = mergeStores({ stores: [{ id: (0.5).toString(36).slice(2, 9), name: 'Z' }], history: [] }, [good()], { rand: () => 0.5 }); return m4.state.stores[1].id !== m4.state.stores[0].id; })());
+
+// キーワードだけの更新
+{ const base = mergeStores({ stores: [{ id: 'x1', name: '既存の店', intro: '紹介', kwArea: ['a'], kwMeo: ['m'], sign: '', mood: 1, createdAt: 1, updatedAt: 5, h: 'h' }], history: [{ id: 'h1' }], deleted: {} }, [good({ intro: '  そのままの紹介文\n', kwMeo: ['ステーキ 深夜'] })], { now: 100 }).state;
+  const u = updateKeywords(base, [good({ intro: '別の紹介文（無視される）', kwMeo: ['ステーキ', '深夜'] }), { name: '既存の店', intro: 'x', kwArea: ['a'], kwMeo: ['m'], sign: '', mood: 1 }, good({ name: '無い店' })], { now: 999 });
+  const t = u.state.stores.find(x => x.name === '架空店A');
+  rec('キーワード更新：指定した店舗の、地域・MEOだけが、変わる。紹介文・署名・雰囲気・IDは、そのまま', JSON.stringify(t.kwMeo) === '["ステーキ","深夜"]' && t.intro === '  そのままの紹介文\n' && t.id === base.stores[1].id && t.mood === 2);
+  rec('キーワード更新：比較値 h・更新時刻が、新しくなる（別の端末の古い内容に、負けない）', t.h === storeKey(t) && t.updatedAt >= 999);
+  rec('キーワード更新：同じ内容の店舗は、変えない。ない店舗は、missing。履歴・ほかの店舗は、そのまま。元のデータは、変えない', u.unchanged.join() === '既存の店' && u.missing.join() === '無い店' && JSON.stringify(u.state.stores[0]) === JSON.stringify(base.stores[0]) && JSON.stringify(u.state.history) === '[{"id":"h1"}]' && u.updated.join() === '架空店A' && JSON.stringify(base.stores[1].kwMeo) === '["ステーキ 深夜"]'); }
 
 // 実際の追加用ファイル（リポジトリの外）がある場合：形式の確認だけ
 const real = process.env.M1_STORES_FILE;
