@@ -58,7 +58,7 @@ window.generateReplies = async function ({ store, review, rating, mood, maxLen, 
     store: { name: store.name || '' },
     profile: { tone: TONE[mood] || 'polite', signoff: store.sign || null, ng_words: [] },
     keywords: useKw ? { '地域キーワード': (store.kwArea || []).slice(0, 20), 'MEOキーワード': (store.kwMeo || []).slice(0, 20) } : {},
-    facts: store.intro ? [{ id: 'intro', kind: '店舗紹介文', content: String(store.intro).slice(0, 750) }] : [],
+    facts: store.intro ? [{ id: 'intro', kind: '店舗紹介文', content: String(store.intro).slice(0, 1500) }] : [],
     learning_items: [],
     cases: [],
     max_reply_len: Math.min(500, Number(maxLen) || 500),   // 返信の最大の文字数（既定・上限とも500）。この長さを超えた案だけを、品質検査で、不合格にする
