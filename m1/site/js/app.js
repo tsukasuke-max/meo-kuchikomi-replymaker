@@ -395,10 +395,10 @@
     <section class="card stack" aria-labelledby="sf-h">
       <div class="row row-between"><h2 id="sf-h">${esc(s.name || '新しい店舗')} の設定</h2><span class="small" style="color:var(--brand);font-weight:700" id="saved" aria-live="polite"></span></div>
       <div class="field"><label for="f-name">店舗名</label><input class="input" id="f-name" data-f="name" value="${esc(s.name)}" placeholder="例）駅前ビストロ" autocomplete="off"></div>
-      <div class="field"><label for="f-intro">紹介文（お店の特徴・強み）</label><textarea class="textarea" id="f-intro" data-f="intro" rows="4" style="min-height:100px" placeholder="お店の特徴や大切にしていることを書いてください" aria-describedby="intro-h">${esc(s.intro)}</textarea><p class="help" id="intro-h">AIの返信生成に接続すると、返信がお店らしくなるよう参考にします。</p></div>
+      <div class="field"><label for="f-intro">紹介文（お店の特徴・強み）</label><textarea class="textarea" id="f-intro" data-f="intro" rows="4" style="min-height:100px" placeholder="お店の特徴や大切にしていることを書いてください" aria-describedby="intro-h">${esc(s.intro)}</textarea><p class="help" id="intro-h">返信をつくるとき、AIが参考にします。お客様が触れた話題とつながる語を選んで使います（文は、そのまま写しません）。事実だけを、書いてください。</p></div>
       ${kwBlock('area', '地域キーワード', '例）渋谷、渋谷駅、道玄坂', '地域を表す言葉（複数）。')}
       ${kwBlock('meo', 'MEOキーワード', '例）寿司、ランチ、個室', '検索されたい言葉（複数）。')}
-      <p class="help">キーワードは、<strong>口コミに、その言葉が出ているときだけ</strong>、返信に、自然に使われます（書かれていないことを、足すことは、しません）。</p>
+      <p class="help">キーワードは、返信の結びなどに、<strong>自然に入れます</strong>（苦情・お詫びの返信では、最後に、控えめに）。口コミにない事実（受賞・人気など）は、足しません。</p>
       <div class="field"><label for="f-sign">署名（返信の末尾）</label><input class="input" id="f-sign" data-f="sign" value="${esc(s.sign)}" placeholder="例）駅前ビストロ スタッフ一同" autocomplete="off"></div>
       <div class="box" style="gap:16px">
         <fieldset class="field"><legend>返信の雰囲気（初期値）</legend><div class="chips">${MOODS.map((m, i) => `<button type="button" class="chip" data-action="def-mood" data-i="${i}" aria-pressed="${s.mood === i}">${m.label}</button>`).join('')}</div></fieldset>

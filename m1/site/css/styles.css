@@ -162,7 +162,19 @@ main:focus, h1:focus, h1:focus-visible { outline: none; box-shadow: none; }
 
 /* top-bar store switcher */
 .switcher { position: relative; }
-.switcher-btn { max-width: 100%; }
+.switcher { min-width: 0; }
+.switcher-btn { max-width: 100%; min-width: 0; white-space: nowrap; }
+.switcher-btn > span:nth-of-type(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.brand { white-space: nowrap; }
+@media (max-width: 480px) {   /* スマホ：上の帯が、折り返さないように（ロゴの文字・「店舗」の文字が、縦に割れていた） */
+  .topbar { padding: 8px 12px; gap: 8px; }
+  .brand { font-size: 15px; gap: 8px; }
+  .brand svg { width: 28px; height: 28px; }
+  .switcher-btn > span:first-of-type { display: none; }
+  .switcher { flex: 0 1 auto; min-width: 0; }
+  .switcher-btn { padding-left: 12px; padding-right: 10px; max-width: 100%; gap: 6px; }
+  .brand { flex: none; }
+}
 .menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; width: min(280px, calc(100vw - 32px)); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; animation: rise var(--t-fast) ease-out both; }
 .menu button, .menu a { display: flex; flex-direction: column; align-items: flex-start; gap: 0; width: 100%; min-height: 52px; padding: 6px 16px; border: 0; background: var(--surface); text-align: left; text-decoration: none; color: var(--ink); justify-content: center; }
 .menu button:hover, .menu a:hover { background: var(--bg); }
