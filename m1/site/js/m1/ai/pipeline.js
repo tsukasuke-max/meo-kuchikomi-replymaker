@@ -3,7 +3,7 @@
 //  ・AIは、重大案件・事実確認の判定を「足せる」だけで、「外せない」（DBの規則による保留は、別に、常に働く）。分析の意図を、規則より、甘くしない。
 //  ・生成結果は、必ず、独立した品質検査（quality_check.mjs）を通す。不合格の案は、推奨しない。全案が不合格なら、1回だけ、指摘を添えて、作り直し、それでも不合格なら、人の対応にする。
 //  ・AIの失敗（通信・形式）は、握りつぶさず、状態として返す（呼び出し側が、保留・再試行・手入力に、つなぐ）。
-import { checkSet } from '../quality_check.js?v=dc5029c2e0';
+import { checkSet } from '../quality_check.js?v=0e5e5af129';
 
 const STRICT = new Set(['complaint', 'mixed', 'question', 'request']);
 const POLICY_OF = { complaint: 'complaint', mixed: 'mixed', question: 'question', request: 'request' };
