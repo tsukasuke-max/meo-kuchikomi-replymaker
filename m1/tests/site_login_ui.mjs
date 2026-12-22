@@ -82,7 +82,7 @@ const withData = (name) => ({ [KEY]: JSON.stringify({ user: null, currentStoreId
   await submit('', 'new-password-77', 'new-password-77'); const e1 = d.querySelector('#pwc-msg').textContent;
   await submit('old-password-1', 'short', 'short'); const e2 = d.querySelector('#pwc-msg').textContent;
   await submit('old-password-1', 'new-password-77', 'new-password-78'); const e3 = d.querySelector('#pwc-msg').textContent;
-  rec('パスワード変更：入力の確認（現在が空・10文字未満・確認と不一致）は、送信せずに、メッセージ', /現在のパスワード/.test(e1) && /10文字以上/.test(e2) && /一致しません/.test(e3) && posts() === 0, [e1, e2, e3].join('|'));
+  rec('パスワード変更：入力の確認（現在が空・8文字未満・確認と不一致）は、送信せずに、メッセージ', /現在のパスワード/.test(e1) && /8文字以上/.test(e2) && /一致しません/.test(e3) && posts() === 0, [e1, e2, e3].join('|'));
   await submit('wrong-password-1', 'new-password-77', 'new-password-77');
   rec('パスワード変更：サーバーの拒否（現在のパスワードが違う）は、そのまま、表示', posts() === 1 && /現在のパスワードが、違います/.test(d.querySelector('#pwc-msg').textContent) && d.querySelector('#pwc-msg').className === 'error');
   await submit('old-password-1', 'new-password-77', 'new-password-77');

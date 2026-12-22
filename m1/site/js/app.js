@@ -234,7 +234,7 @@
     const cur = $('#pwc-cur'), nx = $('#pwc-new'), cf = $('#pwc-cf'), out = $('#pwc-msg'), btn = $('#pwc-btn');
     const say = (m, ok) => { out.hidden = false; out.className = ok ? 'small' : 'error'; out.style.color = ok ? 'var(--brand)' : ''; out.innerHTML = (ok ? '' : icon('alert')) + esc(m); };
     if (!cur.value) { say('現在のパスワードを入力してください。'); cur.focus(); return; }
-    if ([...nx.value].length < 10) { say('新しいパスワードは、10文字以上にしてください。'); nx.focus(); return; }
+    if ([...nx.value].length < 8) { say('新しいパスワードは、8文字以上にしてください。'); nx.focus(); return; }
     if (nx.value !== cf.value) { say('新しいパスワードと、確認用が、一致しません。'); cf.focus(); return; }
     btn.disabled = true; btn.textContent = '変更中…';
     try {
@@ -459,7 +459,7 @@
       <form id="pw-form" class="stack" novalidate style="gap:12px;border-top:1px solid var(--line);padding-top:16px" autocomplete="off">
         <h3 style="font-size:16px">パスワードを変更する</h3>
         <div class="field"><label for="pwc-cur">現在のパスワード</label><input class="input" id="pwc-cur" type="password" autocomplete="current-password"></div>
-        <div class="field"><label for="pwc-new">新しいパスワード（10文字以上）</label><input class="input" id="pwc-new" type="password" autocomplete="new-password"></div>
+        <div class="field"><label for="pwc-new">新しいパスワード（8文字以上）</label><input class="input" id="pwc-new" type="password" autocomplete="new-password"></div>
         <div class="field"><label for="pwc-cf">新しいパスワード（確認）</label><input class="input" id="pwc-cf" type="password" autocomplete="new-password"></div>
         <p id="pwc-msg" role="alert" hidden></p>
         <div class="row"><button class="btn btn-outline" type="submit" id="pwc-btn">パスワードを変更する</button></div>

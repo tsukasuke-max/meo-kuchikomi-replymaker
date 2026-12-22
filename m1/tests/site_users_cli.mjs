@@ -35,7 +35,7 @@ try {
   const dup = await run(['add', 'alice'], 'another-password-11'); const hashBefore = users().alice.hash;
   rec('すでにあるIDの add は、拒否。変更なし', dup.code !== 0 && /すでにあります/.test(dup.out) && users().alice.hash === hashBefore);
   const weak = await run(['add', 'carol'], 'short');
-  rec('弱いパスワード（10文字未満）は、拒否。何も、書かない', weak.code !== 0 && /10文字以上/.test(weak.out) && !users().carol);
+  rec('弱いパスワード（8文字未満）は、拒否。何も、書かない', weak.code !== 0 && /8文字以上/.test(weak.out) && !users().carol);
   const b = await run(['add', 'bob', '--workspace', 'alice'], PWB);
   rec('add --workspace：保存先を、共有できる（既存の店舗データを、使う）', b.code === 0 && users().bob.workspace === 'alice' && verifyPassword(PWB, users().bob.hash));
   const bad = await run(['add', 'a b'], PWA);

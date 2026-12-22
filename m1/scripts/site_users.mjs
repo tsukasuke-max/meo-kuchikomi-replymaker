@@ -60,7 +60,7 @@ function askHidden(prompt) {
 async function readNewPassword(userId) {
   const pf = opt('password-file');
   if (pf) { const p = fs.readFileSync(pf, 'utf8').split(/\r?\n/)[0]; const m = checkPassword(p, userId); if (m) die(m); return p; }
-  const p1 = await askHidden(`${userId} の、新しいパスワード（10文字以上。画面には、出ません）：`);
+  const p1 = await askHidden(`${userId} の、新しいパスワード（8文字以上。画面には、出ません）：`);
   const m = checkPassword(p1, userId); if (m) die(m);
   const p2 = await askHidden('もう一度、入力してください：');
   if (p1 !== p2) die('2回の入力が、一致しません。何も、変更していません');

@@ -1,6 +1,6 @@
 // サイトのユーザー（_data/users.json）の、純粋な関数。試験できる。パスワードは、PBKDF2-HMAC-SHA256（PHP側 api/_lib.php と、同じ形式）。
 import crypto from 'node:crypto';
-export const HASH_ITER = 600000, PW_MIN = 10, PW_MAX = 200;
+export const HASH_ITER = 600000, PW_MIN = 8, PW_MAX = 200;
 export const validId = (u) => /^[A-Za-z0-9_.@-]{1,60}$/.test(String(u || ''));
 // 形式：pbkdf2-sha256$回数$ソルト(base64)$ハッシュ(base64)
 export function hashPassword(pw, { iter = HASH_ITER, salt = crypto.randomBytes(16) } = {}) {

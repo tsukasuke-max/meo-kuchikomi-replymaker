@@ -15,7 +15,8 @@ if (spawnSync('php', ['-v']).status !== 0) { console.log('php が見つかりま
 // ---- ① 手元の関数 ----
 { const h = hashPassword('correct-horse-9', { iter: 100000 });
   rec('パスワードのハッシュ：正しいパスワードだけが、通る。形式は、pbkdf2-sha256$回数$…。毎回、ソルトが、違う', verifyPassword('correct-horse-9', h) && !verifyPassword('wrong-horse-99', h) && /^pbkdf2-sha256\$100000\$/.test(h) && hashPassword('a', { iter: 100000 }) !== hashPassword('a', { iter: 100000 }));
-  rec('パスワードの確認：10文字未満・IDと同じ・同じ文字だけ・長すぎる、は、不可', !!checkPassword('short', 'u') && !!checkPassword('Alice-Alice', 'alice-alice') && !!checkPassword('aaaaaaaaaaaa', 'u') && !!checkPassword('x'.repeat(201), 'u') && checkPassword('long-enough-1', 'u') === '');
+  rec('パスワードの確認：8文字未満・IDと同じ・同じ文字だけ・長すぎる、は、不可', !!checkPassword('short', 'u') && !!checkPassword('Alice-Alice', 'alice-alice') && !!checkPassword('aaaaaaaaaaaa', 'u') && !!checkPassword('x'.repeat(201), 'u') && checkPassword('long-enough-1', 'u') === '');
+  rec('パスワードの長さ：7文字は、不可。8文字は、可（最小は8文字）', !!checkPassword('abcdefg', 'u') && checkPassword('abcdefgh', 'u') === '' && /8文字以上/.test(checkPassword('abcdefg', 'u')));
   const t0 = {}; const u1 = addUser(t0, 'alice', 'H', { now: 5 });
   rec('ユーザー一覧の操作：追加（保存先は、既定でID）・重複は、拒否・元は、変えない', u1.alice.workspace === 'alice' && u1.alice.valid_after === 0 && Object.keys(t0).length === 0 && (() => { try { addUser(u1, 'alice', 'H'); return false; } catch { return true; } })() && (() => { try { addUser(u1, 'a b', 'H'); return false; } catch { return true; } })());
   const u2 = setPassword(u1, 'alice', 'H2', 100), u3 = setDisabled(u2, 'alice', true, 200), u4 = logoutAll(u3, 'alice', 300), u5 = setWorkspace(u4, 'alice', 'shared');
@@ -117,7 +118,8 @@ try {
   fs.rmSync(path.join(DATA, 'login-rate.json'), { force: true });
   const p1 = (await login('alice')).cookie, p2 = (await login('alice')).cookie;
   rec('パスワード変更：ログインしていないと、401', (await cp({ current: PW, next: 'new-password-77' }, null)).status === 401);
-  rec('パスワード変更：現在のパスワードが、違う→401。10文字未満→400。同じ→400。IDと同じ→400', (await cp({ current: 'wrong-wrong-1', next: 'new-password-77' }, p1)).status === 401 && (await cp({ current: PW, next: 'short' }, p1)).status === 400 && (await cp({ current: PW, next: PW }, p1)).status === 400 && (await cp({ current: PW, next: 'alice' }, p1)).status === 400);
+  rec('パスワード変更：現在のパスワードが、違う→401。8文字未満→400。同じ→400。IDと同じ→400', (await cp({ current: 'wrong-wrong-1', next: 'new-password-77' }, p1)).status === 401 && (await cp({ current: PW, next: 'short' }, p1)).status === 400 && (await cp({ current: PW, next: PW }, p1)).status === 400 && (await cp({ current: PW, next: 'alice' }, p1)).status === 400);
+  { const r7 = await cp({ current: PW, next: 'abcdefg' }, p1); rec('パスワード変更：7文字は、400（8文字以上にしてください）', r7.status === 400 && /8文字以上/.test((await r7.json()).error.message), r7.status); }
   const ch = await cp({ current: PW, next: 'new-password-77' }, p1); const p1b = cookieOf(ch);
   rec('パスワード変更：成功（200）。この端末は、新しい Cookie で、続く', ch.status === 200 && !!p1b && p1b !== p1 && (await getMe(p1b)).status === 200);
   rec('パスワード変更：ほかの端末（別のコード）は、ログアウトされる。古いコードも、無効', (await getMe(p2)).status === 401 && (await getMe(p1)).status === 401);

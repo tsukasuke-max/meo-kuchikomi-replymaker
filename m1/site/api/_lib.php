@@ -8,7 +8,7 @@ declare(strict_types=1);
 const M1_COOKIE = 'm1s';
 const M1_SESSION_IDLE = 14 * 86400;
 const M1_SESSION_MAX = 30 * 86400;
-const M1_PW_MIN = 10;
+const M1_PW_MIN = 8;
 const M1_PW_MAX = 200;
 const M1_HASH_ITER = 600000;
 // 存在しない利用者でも、同じ時間をかけて、照合する（利用者の有無を、時間で、推測されないため）
