@@ -78,7 +78,7 @@
   const ui = { draft: null, results: null, status: 'idle', hf: { q: '', store: 'all', stars: 'all' }, sel: null, copiedIdx: -1, menu: false };
   function resetDraft(keepReview) {
     const s = curStore();
-    ui.draft = { review: keepReview ? ui.draft.review : '', rating: keepReview ? ui.draft.rating : 5, mood: s.mood, useKw: true };
+    ui.draft = { review: keepReview ? ui.draft.review : '', rating: keepReview ? ui.draft.rating : 0, mood: s.mood, useKw: true };
   }
   resetDraft(false);
 
@@ -178,6 +178,7 @@
       <section class="auth-hero" aria-label="サービス紹介">
         <div class="brand" style="font-size:22px"><span style="display:contents">${LOGO}</span>口コミ返信メーカー</div>
         <h1>クチコミ返信を、<br>1分で終わらせる。</h1>
+        <p class="auth-concept">静かで、誠実で、迷わない。</p>
         <ul>
           <li>${icon('check')}クチコミを貼ると、返信文を3件自動で作成</li>
           <li>${icon('check')}店舗の紹介文・キーワードを、自然に反映</li>
@@ -277,6 +278,7 @@
             <div class="stars" id="stars" role="group" aria-label="星評価を選ぶ">${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="star" data-action="rate" data-n="${n}" aria-label="星${n}つ" aria-pressed="false">${icon('star')}</button>`).join('')}</div>
             <div class="rating-val" id="rating-hint" aria-live="polite"></div>
           </div>
+          <p class="error" id="rating-err" role="alert" hidden></p>
         </fieldset>
         <div class="field">
           <div class="label-row"><label for="review">クチコミ本文</label><button type="button" class="btn btn-text" data-action="paste">${icon('paste')}貼り付け</button></div>
@@ -284,10 +286,10 @@
           <p class="help" id="review-help">Googleビジネスプロフィールのクチコミをそのまま貼り付けられます。口コミの内容と店舗設定は、返信案の作成のため、AI（Google Gemini）に送信されます。個人名・連絡先などは、入れないでください。</p>
           <p class="error" id="review-err" hidden></p>
         </div>
-        <fieldset class="field"><legend>返信の雰囲気</legend>
+        <div class="form-sep"><fieldset class="field"><legend>返信の雰囲気</legend>
           <div class="chips">${MOODS.map((m, i) => `<button type="button" class="chip" data-action="mood" data-i="${i}" aria-pressed="false">${m.label}</button>`).join('')}</div>
           <p class="help" id="mood-note" hidden>星3以下のクチコミには、明るすぎる表現を落ち着いた表現に調整します。</p>
-        </fieldset>
+        </fieldset></div>
         <p class="help">返信の長さ：<strong>最大${MAX_REPLY_LEN}文字</strong>。口コミの内容に合わせて、自然な長さになります（不自然に、引き延ばしません）。</p>
         <div class="box" id="kw-box">
           <div class="row" style="gap:6px;align-items:center"><strong class="small" style="min-width:8.5em">地域キーワード</strong>${tagsOf(s.kwArea)}</div>
@@ -313,10 +315,10 @@
         (ui.factCheck ? `<div class="empty" role="alert" style="text-align:left"><strong>${icon('alert')}事実の確認が必要な口コミです</strong><span class="muted">${esc((ui.factCheck.reasons || []).join('、') || '店舗にしか分からない事実が、関わっています')}</span><span class="muted">下の返信案は、事実に踏み込まず、お詫びと受け止めだけにしています。投稿の前に、事実を確認し、必要なら、書き直してください。返金・補償・原因などは、書かないでください。</span></div>` : '') +
         `<p class="muted small">雰囲気：${MOODS[d.mood].label} ／ 長さ：最大${MAX_REPLY_LEN}文字 ／ キーワード：${d.kwApplied ? 'あり' : 'なし'}</p>
         <div class="replies">${ui.results.map((r, i) => `
-          <article class="reply" data-idx="${i}">
+          <article class="reply${r.recommended ? ' is-rec' : ''}${r.warn ? ' has-warn' : ''}" data-idx="${i}">
             <div class="row row-between" style="gap:8px"><div class="row" style="gap:10px"><span class="badge" aria-hidden="true">${r.tag}</span><strong>${esc(r.title)}</strong>${r.recommended ? '<span class="tag">おすすめ</span>' : ''}</div><span class="muted small" data-count>${r.text.replace(/\n/g, '').length}文字</span></div>
             <div data-body><p class="reply-text">${esc(r.text)}</p></div>
-            ${r.warn ? `<p class="small" style="color:var(--danger)">${icon('alert')}${esc(r.warn)}</p>` : ''}
+            ${r.warn ? `<p class="reply-warn" role="note">${icon('alert')}<span>${esc(r.warn)}</span></p>` : ''}
             <div class="row" style="gap:8px">
               <button type="button" class="btn btn-primary" data-action="copy" data-i="${i}">${icon('copy')}<span>この返信をコピー</span></button>
               <button type="button" class="btn btn-secondary" data-action="edit" data-i="${i}" aria-pressed="false">${icon('edit')}編集して使う</button>
@@ -329,9 +331,9 @@
   function syncForm() {
     const d = ui.draft;
     $$('#stars .star').forEach((b) => { const on = +b.dataset.n <= d.rating; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(+b.dataset.n === d.rating)); });
-    const h = $('#rating-hint'); if (h) h.innerHTML = `<strong>星${d.rating}</strong><span class="muted">／5　${RATING_HINT[d.rating - 1]}</span>`;
+    const h = $('#rating-hint'); if (h) h.innerHTML = d.rating ? `<strong>星${d.rating}</strong><span class="muted">／5　${RATING_HINT[d.rating - 1]}</span>` : '<span class="muted">星を選んでください</span>';
     $$('[data-action="mood"]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.i === d.mood)));
-    const low = d.rating <= 3;
+    const low = d.rating > 0 && d.rating <= 3;
     const mn = $('#mood-note'); if (mn) mn.hidden = !(low && (d.mood === 1 || d.mood === 3));
   }
   function refreshResults() { const el = $('#results-wrap'); if (el) el.innerHTML = resultsHtml(); }
@@ -339,12 +341,10 @@
   async function runGenerate() {
     const d = ui.draft;
     const err = $('#review-err'), ta = $('#review');
-    if (!d.review.trim()) {
-      ta.setAttribute('aria-invalid', 'true'); err.hidden = false;
-      err.innerHTML = icon('alert') + 'クチコミ本文を入力してください。';
-      ta.focus(); return;
-    }
-    ta.setAttribute('aria-invalid', 'false'); err.hidden = true;
+    const rerr = $('#rating-err'); let first = null;   // 星の未選択・本文の未入力：両方、示して、ページの上にある方へ、移る
+    if (!d.rating) { rerr.hidden = false; rerr.innerHTML = icon('alert') + '星評価（お客様がつけた評価）を選んでください。'; first = $('#stars .star'); } else rerr.hidden = true;
+    if (!d.review.trim()) { ta.setAttribute('aria-invalid', 'true'); err.hidden = false; err.innerHTML = icon('alert') + 'クチコミ本文を入力してください。'; first = first || ta; } else { ta.setAttribute('aria-invalid', 'false'); err.hidden = true; }
+    if (first) { first.focus(); return; }
     const btn = $('#gen-btn'); btn.disabled = true; btn.innerHTML = '作成中…';
     ui.status = 'loading'; ui.copiedIdx = -1; refreshResults();
     try {
@@ -535,7 +535,7 @@
         try { const txt = await navigator.clipboard.readText(); if (txt) { $('#review').value = txt; d.review = txt; $('#review').focus(); } else toast('クリップボードが空です。'); }
         catch (err) { toast('貼り付けできませんでした。入力欄を長押し（または Ctrl+V）で貼り付けてください。'); }
         break;
-      case 'rate': d.rating = +t.dataset.n; syncForm(); break;
+      case 'rate': { d.rating = +t.dataset.n; syncForm(); const re = $('#rating-err'); if (re) re.hidden = true; break; }
       case 'mood': d.mood = +t.dataset.i; syncForm(); break;
       case 'regen': runGenerate(); break;
       case 'copy': copyReply(+t.dataset.i, t); break;

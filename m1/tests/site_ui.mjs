@@ -19,7 +19,19 @@ w.generateReplies = async () => {
 w.location.hash = ''; w.eval(appjs); await wait(500);
 rec('ログイン済み（サーバーが、確認）：開くと、返信の作成の画面。左の欄に、ログイン中のIDと、ログアウトがある。古い仮のログイン（メール）は、ない', /返信文を3件つくります/.test(d.body.textContent) && !!d.querySelector('.side-foot [data-action=logout]') && /ログイン中：tester/.test(d.body.textContent) && !d.querySelector('#email'));
 rec('入力欄の説明に、口コミと店舗設定が、AI（Google Gemini）に送信されること・個人名を入れないことが、書かれている', /AI（Google Gemini）に送信/.test(d.body.textContent) && /個人名/.test(d.body.textContent));
-const gen = async (text) => { d.querySelector('#review').value = text; d.querySelector('#review').dispatchEvent(new w.Event('input', { bubbles: true })); d.querySelector('#reply-form').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true })); await wait(1200); };
+const gen = async (text) => { if (!d.querySelector('#stars .star.on')) d.querySelector('#stars .star[data-n="5"]').click(); d.querySelector('#review').value = text; d.querySelector('#review').dispatchEvent(new w.Event('input', { bubbles: true })); d.querySelector('#reply-form').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true })); await wait(1200); };
+{ const st = d.querySelectorAll('#stars .star');
+  rec('星は、最初は、未選択（どの星も、塗られていない・押されていない）。「星を選んでください」と出る', st.length === 5 && ![...st].some(b => b.classList.contains('on') || b.getAttribute('aria-pressed') === 'true') && /星を選んでください/.test(d.querySelector('#rating-hint').textContent));
+  let called = 0; const orig = w.generateReplies; w.generateReplies = async (...a) => { called++; return orig(...a); };
+  d.querySelector('#review').value = '苦情の口コミです。'; d.querySelector('#review').dispatchEvent(new w.Event('input', { bubbles: true }));
+  d.querySelector('#reply-form').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true })); await wait(150);
+  rec('星が未選択のまま、作ろうとすると：メッセージ「星評価…を選んでください」を表示。最初の星へ移る。返信は、作らない', called === 0 && !d.querySelector('#rating-err').hidden && /星評価.*選んでください/.test(d.querySelector('#rating-err').textContent) && d.activeElement === d.querySelector('#stars .star'));
+  d.querySelector('#review').value = ''; d.querySelector('#review').dispatchEvent(new w.Event('input', { bubbles: true }));
+  d.querySelector('#reply-form').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true })); await wait(150);
+  rec('星も本文も未入力：両方のメッセージを出し、ページの上にある、星へ移る', !d.querySelector('#rating-err').hidden && !d.querySelector('#review-err').hidden && d.activeElement === d.querySelector('#stars .star'));
+  d.querySelector('#stars .star[data-n="3"]').click(); await wait(50);
+  rec('星を選ぶと、メッセージが消え、「星3／5」が出る。星3以下の注意（雰囲気）も、働く', d.querySelector('#rating-err').hidden && /星3/.test(d.querySelector('#rating-hint').textContent));
+  d.querySelector('#stars .star[data-n="5"]').click(); w.generateReplies = orig; }
 await gen('パスタがおいしかったです。');
 rec('返信案：3件の表示。おすすめの印。注意のある案には、注意が、表示される', d.querySelectorAll('.reply').length === 3 && /おすすめ/.test(d.querySelector('.reply').textContent) && /根拠のない数値/.test(d.body.textContent));
 rec('返信案の本文は、HTMLとして、解釈されない（スクリプトを、実行しない）', !d.querySelector('.reply script') && /<script>x<\/script>/.test(d.body.textContent));
@@ -78,4 +90,9 @@ rec('エラー：分かりやすい文言が、通知される（「失敗しま
   rec('他の端末の変更が、画面に、反映される（取り込み後、画面を、描き直す）。「他の端末の変更を、反映しました」と、通知される', /スマホで直した名前/.test(d3.body.textContent) && /他の端末の変更を、反映しました/.test(d3.querySelector('#toast')?.textContent || d3.body.textContent), d3.querySelector('#toast')?.textContent);
   rec('サーバーに、つながらないとき：この端末で、そのまま、使える。状態に、案内が、出る', await (async () => { w3.fetch = async () => { throw new Error('offline'); }; await w3.M1Sync.sync(); await wait(100); return /同期できませんでした|オフライン/.test(d3.querySelector('#sync-status')?.textContent || ''); })());
 }
+{ const css = fs.readFileSync(new URL('../site/css/styles.css', import.meta.url), 'utf8');
+  const px = (re) => { const m = re.exec(css); return m ? +m[1] : null; };
+  rec('デザイン基準（PONCHA AI STUDIO）：本文は、16px以上。補足（small・help・error）は、14px以上', px(/body \{[^}]*font: 400 (\d+)px/) >= 16 && px(/\.small \{ font-size: (\d+)px/) >= 14 && px(/\.help \{ font-size: (\d+)px/) >= 14 && px(/\.error \{ font-size: (\d+)px/) >= 14);
+  rec('押す部分は、44px以上（左下のボタン。キーワードの「×」は、押せる範囲を、::after で広げる）', px(/\.side-btn \{ width: 100%; min-height: (\d+)px/) >= 44 && /\.kw button::after \{ content: ''; position: absolute; inset: -4px; \}/.test(css) && px(/\.kw button \{ width: (\d+)px/) + 8 >= 44);
+  rec('星の色：金色＋縁取り。おすすめのカード・注意の帯の、スタイルがある。箱の中の箱を、作らない（星の枠・キーワードの枠に、背景・外枠が、ない）', /--star: #C98200/.test(css) && /\.reply\.is-rec \{ border: 2px solid var\(--brand\)/.test(css) && /\.reply-warn \{/.test(css) && /\.rating-field \{ padding: 0; border: 0; background: transparent/.test(css) && /\.box \{ background: transparent/.test(css)); }
 const ng = results.filter(x => !x).length; console.log(`静的サイトの画面：合格 ${results.length - ng}／不合格 ${ng}`); process.exit(ng ? 1 : 0);
