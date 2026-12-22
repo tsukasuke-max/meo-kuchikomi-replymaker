@@ -4,6 +4,7 @@
 //   POST { base_rev, state } → 保存して { rev }。base_rev が、保存済みの rev と、違うとき（別の端末が、先に、保存した）は、409 と、最新の { rev, state } を返す（クライアントが、統合して、再送する）
 //   守り：Basic認証（Apache）＋利用者名の確認／同じサイトからの要求のみ／POSTは、JSON＋X-M1ヘッダー必須（別のサイトからの、送信の防止）／サイズ・回数の上限／利用者ごとに、分離
 declare(strict_types=1);
+require __DIR__ . '/_lib.php';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
@@ -29,10 +30,10 @@ $host = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
 foreach (['HTTP_ORIGIN', 'HTTP_REFERER'] as $h) {
     if (!empty($_SERVER[$h])) { $oh = strtolower((string)parse_url((string)$_SERVER[$h], PHP_URL_HOST)); $op = parse_url((string)$_SERVER[$h], PHP_URL_PORT); $o = $oh . ($op ? ':' . $op : ''); if ($o !== $host && $oh !== preg_replace('/:\d+$/', '', $host)) fail(403, 'forbidden', '許可されていない送信元です'); }
 }
-// 認証済みの利用者（Apacheが、Basic認証に成功したときの利用者名）
-$user = (string)($_SERVER['REMOTE_USER'] ?? $_SERVER['REDIRECT_REMOTE_USER'] ?? $_SERVER['PHP_AUTH_USER'] ?? '');
-if (($cfg['require_user'] ?? true) && $user === '') fail(401, 'unauthorized', '認証が必要です');
-$user = preg_replace('/[^A-Za-z0-9_.@-]/', '_', substr($user, 0, 60)) ?: 'anonymous';
+// 認証：ログイン状態（Cookie）が、有効な利用者だけ。保存先は、利用者の「保存先（workspace）」ごと（複数の利用者で、同じ店舗データを、共有できる）。
+//   ※ Authorization ヘッダー・Basic認証の利用者名は、見ない（サイト自身の、ログインだけで、判断する）
+$auth = m1_require_user();
+$user = $auth['workspace'];
 if ($method === 'POST') {
     if (stripos((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json') !== 0 || empty($_SERVER['HTTP_X_M1'])) fail(400, 'bad_request', 'リクエストが、不正です');
 }

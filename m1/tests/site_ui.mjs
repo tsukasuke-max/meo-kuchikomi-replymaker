@@ -6,8 +6,10 @@ const appjs0 = fs.readFileSync(new URL('../site/js/app.js', import.meta.url), 'u
 const appjs = syncjs + '\n' + appjs0;   // 同期（sync.js）を、先に、読み込む（index.html と、同じ順）
 const results = []; const rec = (n, ok, d = '') => { results.push(ok); console.log((ok ? '合格 ' : '不合格 ') + n + (ok ? '' : ' :: ' + String(d).slice(0, 300))); };
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
+const authOk = (w) => { w.fetch = async (u, o = {}) => { if (String(u).includes('auth.php') && (!o.method || o.method === 'GET')) return { status: 200, json: async () => ({ ok: true, user: 'tester' }) }; throw new Error('offline'); }; };   // ログインの確認だけ、成功する仮の通信
 rec('index.html：旧い生成器（generator.js）を、読み込まない。本物の生成（real_generate.js）を、読み込む', /real_generate\.js/.test(fs.readFileSync(new URL('../site/index.html', import.meta.url), 'utf8')) && !/generator\.js/.test(fs.readFileSync(new URL('../site/index.html', import.meta.url), 'utf8')));
 const dom = new JSDOM(html, { url: 'https://example.invalid/', runScripts: 'outside-only', pretendToBeVisual: true }); const w = dom.window, d = w.document;
+authOk(w);
 let mode = 'ok';
 w.generateReplies = async () => {
   if (mode === 'held') { const e = new Error('hold'); e.held = { kind: 'severe', reason: '重大な内容に当たる語句が、含まれています', by: 'rule' }; throw e; }
@@ -15,7 +17,7 @@ w.generateReplies = async () => {
   return [{ tag: 'A', title: '個別対応型', text: 'ありがとうございます。パスタを楽しんでいただけて、嬉しく存じます。', recommended: true, warn: '' }, { tag: 'B', title: '簡潔型', text: 'ありがとうございます。', recommended: false, warn: '' }, { tag: 'C', title: '店舗らしさ型', text: '<script>x</script>ありがとうございます。', recommended: false, warn: '品質検査で、注意が必要です：根拠のない数値' }];
 };
 w.location.hash = ''; w.eval(appjs); await wait(500);
-rec('仮のログイン画面を、使わない（開くと、返信の作成の画面）。ログアウトの操作は、ない', /返信文を3件つくります/.test(d.body.textContent) && !d.querySelector('[data-action=logout]') && /アクセス制限/.test(d.body.textContent));
+rec('ログイン済み（サーバーが、確認）：開くと、返信の作成の画面。左の欄に、ログイン中のIDと、ログアウトがある。古い仮のログイン（メール）は、ない', /返信文を3件つくります/.test(d.body.textContent) && !!d.querySelector('.side-foot [data-action=logout]') && /ログイン中：tester/.test(d.body.textContent) && !d.querySelector('#email'));
 rec('入力欄の説明に、口コミと店舗設定が、AI（Google Gemini）に送信されること・個人名を入れないことが、書かれている', /AI（Google Gemini）に送信/.test(d.body.textContent) && /個人名/.test(d.body.textContent));
 const gen = async (text) => { d.querySelector('#review').value = text; d.querySelector('#review').dispatchEvent(new w.Event('input', { bubbles: true })); d.querySelector('#reply-form').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true })); await wait(1200); };
 await gen('パスタがおいしかったです。');
@@ -30,7 +32,7 @@ rec('エラー：分かりやすい文言が、通知される（「失敗しま
 {
   const dom2 = new JSDOM(html, { url: 'https://example.invalid/', runScripts: 'outside-only', pretendToBeVisual: true }); const w2 = dom2.window, d2 = w2.document;
   w2.localStorage.setItem('meo-reply-maker.v1', JSON.stringify({ user: null, currentStoreId: 'o1', stores: [{ id: 'o1', name: '旧い形式の店', cat: '飲食店', area: '新宿', intro: '', kw: ['ランチ', 'ディナー'], sign: '', mood: 0, len: 2 }], history: [] }));
-  w2.generateReplies = async () => []; w2.location.hash = '#/settings'; w2.eval(appjs); await wait(600);
+  authOk(w2); w2.generateReplies = async () => []; w2.location.hash = '#/settings'; w2.eval(appjs); await wait(600);
   rec('店舗設定：「地域名」の欄が、ない。「返信の長さ」の選択（短め・ふつう・長め）も、ない', !d2.querySelector('#f-area') && !/地域名/.test(d2.body.textContent.replace(/地域キーワード/g, '')) && !d2.querySelector('[data-action=def-len]') && !/短め|長め/.test(d2.body.textContent));
   rec('店舗設定：「カテゴリ」の欄が、ない（返信に影響しないため）。店舗の一覧にも、出ない', !d2.querySelector('#f-cat') && !/カテゴリ/.test(d2.body.textContent) && !/飲食店／/.test(d2.body.textContent));
   rec('店舗設定：地域キーワードと、MEOキーワードの、2つの欄（それぞれ、複数）', !!d2.querySelector('#kw-new-area') && !!d2.querySelector('#kw-new-meo') && /地域キーワード/.test(d2.body.textContent) && /MEOキーワード/.test(d2.body.textContent));
@@ -58,8 +60,9 @@ rec('エラー：分かりやすい文言が、通知される（「失敗しま
 // ---- 同期の画面：変更が、サーバーへ、送られる。他の端末の変更が、画面に、反映される ----
 {
   let server = { rev: 0, state: null }; const posts = [];
-  const dom3 = new JSDOM(html, { url: 'https://example.invalid/', runScripts: 'outside-only', pretendToBeVisual: true }); const w3 = dom3.window, d3 = w3.document;
+  const dom3 = new JSDOM(html, { url: 'https://example.invalid/', runScripts: 'outside-only', pretendToBeVisual: true }); const w3 = dom3.window, d3 = w3.document; authOk(w3);
   w3.fetch = async (u, o = {}) => {
+    if (String(u).includes('auth.php')) return { status: 200, json: async () => ({ ok: true, user: 'tester' }) };
     if (o.method === 'POST') { const b = JSON.parse(o.body); posts.push(b); if (b.base_rev !== server.rev) return { status: 409, json: async () => ({ rev: server.rev, state: server.state }) }; server = { rev: server.rev + 1, state: b.state }; return { status: 200, json: async () => ({ rev: server.rev }) }; }
     return { status: 200, json: async () => JSON.parse(JSON.stringify(server)) };
   };

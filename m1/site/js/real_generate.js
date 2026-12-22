@@ -30,7 +30,7 @@ function apiMessage(err) {
   const http = (/HTTP (\d{3})/.exec(m) || [])[1];
   const body = m.replace(/^Gemini API エラー（[^）]*）：/, '').slice(0, 160);
   if (/上限|停止中|短時間/.test(m)) return body;
-  if (http === '401' || /認証が必要/.test(m)) return '認証が切れたか、サーバーが、利用者名を、確認できていません。ページを、再読み込みして、ID・パスワードを、入力し直してください（続く場合は、診断ページ diag.html で、確認）';
+  if (http === '401' || /認証が必要/.test(m)) return 'ログインの有効期限が、切れました。もう一度、ログインしてください';
   if (http === '403') return '許可されていません（' + body + '）';
   if (http === '500' && /設定|_data|secrets/.test(m)) return 'サーバーの設定の問題です（' + body + '）。診断ページ diag.html を、確認してください';
   if (http === '502' || err.kind === 'network') return 'サーバーから、AIへ、つながりませんでした。少し、待って、もう一度、お試しください';
@@ -67,6 +67,7 @@ window.generateReplies = async function ({ store, review, rating, mood, maxLen, 
   const rulesAnalysis = analyzeReviewV2({ body, star: rating });
   const r = await runReplyPipeline({ provider, ctx, recorder, rulesAnalysis });
   if (r.status === 'held') throw new HoldError({ kind: r.hold.reason_code.includes('severe') ? 'severe' : 'fact', reason: (r.hold.reasons || []).join('、') || 'AIが、重大・事実確認が必要な内容と判断しました', by: 'ai' });
+  if (r.status === 'ai_error' && /HTTP 401|認証が必要/.test(String(r.error.message || ''))) { try { window.dispatchEvent(new window.CustomEvent('m1-auth-lost')); } catch (e) { /* ignore */ } }
   if (r.status === 'ai_error') { const e = new UserError(MSG[r.error.kind] || (apiMessage(r.error))); e.detail = r.error; throw e; }
   if (r.status === 'needs_human') throw new UserError('AIが作った返信案が、品質検査に通りませんでした。もう一度、お試しください（通らないときは、返信を、直接、書いてください）');
   const factCheck = r.fact_check ? { reasons: r.fact_check.reasons || [] } : null;

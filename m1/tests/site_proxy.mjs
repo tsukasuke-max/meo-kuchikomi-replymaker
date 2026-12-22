@@ -1,6 +1,7 @@
 // 静的サイト（site/）：PHPの中継（api/gemini.php）の安全性と、ブラウザ側の返信生成（js/real_generate.js）の通し。
 //   外部のGemini・課金は、使わない（モックのGeminiサーバー）。PHP（php -S）が必要。Basic認証そのものは、Webサーバー（Apache）の役割のため、ここでは、利用者名の確認だけを試す
 import { spawn, spawnSync } from 'node:child_process';
+import { setupUsers } from './_site_login.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,7 +12,7 @@ const D = path.dirname(fileURLToPath(import.meta.url)), M1 = path.join(D, '..');
 const results = []; const rec = (n, ok, d = '') => { results.push(ok); console.log((ok ? '合格 ' : '不合格 ') + n + (ok ? '' : ' :: ' + String(d).slice(0, 300))); };
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
 const KEY = 'TEST-SITE-KEY-do-not-leak-456', PHP_PORT = 8830, MOCK_PORT = 8831, BASE = `http://127.0.0.1:${PHP_PORT}`;
-const AUTH = 'Basic ' + Buffer.from('tester:pw').toString('base64');
+let AUTH = '';   // ログイン後の Cookie（下で、設定）
 if (spawnSync('php', ['-v']).status !== 0) { console.log('php が見つかりません。この試験には、PHP（php -S）が必要です'); process.exit(2); }
 
 // ---- モックのGemini ----
@@ -37,8 +38,9 @@ const phpExt = path.join(path.dirname(spawnSync(process.platform === 'win32' ? '
 const phpArgs = fs.existsSync(phpExt) ? ['-d', `extension_dir=${phpExt}`, '-d', 'extension=curl', '-d', 'extension=mbstring', '-d', 'extension=openssl'] : [];   // php.ini がない環境でも、必要な拡張を、有効にする
 const php = spawn('php', [...phpArgs, '-S', `127.0.0.1:${PHP_PORT}`, '-t', T], { stdio: 'ignore' });
 for (let i = 0; i < 30; i++) { try { await fetch(BASE + '/index.html'); break; } catch { await wait(200); } }
-const call = (body, { auth = AUTH, headers = {}, method = 'POST' } = {}) => fetch(BASE + '/api/gemini.php', { method, headers: { 'Content-Type': 'application/json', ...(auth ? { Authorization: auth } : {}), ...headers }, body: method === 'POST' ? JSON.stringify(body) : undefined }).then(async r => ({ status: r.status, text: await r.text() }));
-const reset = () => { try { fs.rmSync(path.join(T, 'api', '_data'), { recursive: true, force: true }); } catch {} seen.length = 0; mockMode = 'ok'; };
+const COOKIES = await setupUsers(T, BASE, ['tester', 'user0', 'user1', 'user2']); AUTH = COOKIES.tester;
+const call = (body, { auth = AUTH, headers = {}, method = 'POST' } = {}) => fetch(BASE + '/api/gemini.php', { method, headers: { 'Content-Type': 'application/json', ...(auth ? { Cookie: auth } : {}), ...headers }, body: method === 'POST' ? JSON.stringify(body) : undefined }).then(async r => ({ status: r.status, text: await r.text() }));
+const reset = () => { try { const dd = path.join(T, 'api', '_data'); for (const e of fs.readdirSync(dd)) if (e !== 'users.json' && e !== 'sessions') fs.rmSync(path.join(dd, e), { recursive: true, force: true }); } catch {} seen.length = 0; mockMode = 'ok'; };   // 利用者・ログイン状態は、残す
 try {
   reset();
   rec('認証なし（利用者名が、渡らない）：拒否（401）。Gemini は、呼ばれない', (await call({ task: 'analyze', input: 'x' }, { auth: null })).status === 401 && seen.length === 0);
@@ -64,7 +66,7 @@ try {
   const rd = []; for (let i = 0; i < 4; i++) rd.push((await call({ task: 'analyze', input: 'x' })).status);
   rec('1日の合計の上限（費用の歯止め）：超えると、429', rd[0] === 200 && rd[1] === 200 && rd[2] === 429 && rd[3] === 429, JSON.stringify(rd));
   reset(); secrets({ per_user_10min: 2, per_ip_10min: 100 });
-  const ru = []; for (let i = 0; i < 3; i++) ru.push((await call({ task: 'analyze', input: 'x' }, { auth: 'Basic ' + Buffer.from(`user${i}:pw`).toString('base64') })).status);
+  const ru = []; for (let i = 0; i < 3; i++) ru.push((await call({ task: 'analyze', input: 'x' }, { auth: COOKIES['user' + i] })).status);
   rec('利用者の上限は、利用者ごと（別の利用者は、影響を受けない）', ru.every(s => s === 200), JSON.stringify(ru));
   // 停止スイッチ
   reset(); secrets(); fs.mkdirSync(path.join(T, 'api', '_data'), { recursive: true }); fs.writeFileSync(path.join(T, 'api', '_data', 'DISABLED'), '');
@@ -76,7 +78,7 @@ try {
   // ---- ブラウザ側の返信生成（Nodeで、同じモジュールを、動かす）----
   reset();
   globalThis.window = {};
-  const realFetch = globalThis.fetch; globalThis.fetch = (u, o = {}) => realFetch(/^https?:/.test(String(u)) ? u : `${BASE}/${u}`, { ...o, headers: { ...(o.headers || {}), Authorization: AUTH } });
+  const realFetch = globalThis.fetch; globalThis.fetch = (u, o = {}) => realFetch(/^https?:/.test(String(u)) ? u : `${BASE}/${u}`, { ...o, headers: { ...(o.headers || {}), Cookie: AUTH } });
   const mod = await import(pathToFileURL(path.join(M1, 'site/js/real_generate.js')).href);
   const store = { name: '架空カフェ', kwArea: ['渋谷', '渋谷駅'], kwMeo: ['ランチ', 'パスタ'], intro: '渋谷の小さなカフェ。', sign: 'またのご来店をお待ちしております。' };
   const gen = (review, rating = 5, extra = {}) => window.generateReplies({ store, review, rating, mood: 'polite', maxLen: 500, useKw: true, ...extra });

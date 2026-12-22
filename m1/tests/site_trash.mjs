@@ -5,6 +5,7 @@ const html = fs.readFileSync(new URL('../site/index.html', import.meta.url), 'ut
 const syncjs = fs.readFileSync(new URL('../site/js/sync.js', import.meta.url), 'utf8'), appjs = syncjs + '\n' + fs.readFileSync(new URL('../site/js/app.js', import.meta.url), 'utf8');
 const results = []; const rec = (n, ok, d = '') => { results.push(ok); console.log((ok ? '合格 ' : '不合格 ') + n + (ok ? '' : ' :: ' + String(d).slice(0, 300))); };
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
+const authOk = (w) => { w.fetch = async (u, o = {}) => { if (String(u).includes('auth.php') && (!o.method || o.method === 'GET')) return { status: 200, json: async () => ({ ok: true, user: 'tester' }) }; throw new Error('offline'); }; };   // ログインの確認だけ、成功する仮の通信
 const DAY = 86400000;
 const mk = (id, name, o = {}) => ({ id, name, intro: name + 'の紹介文', kwArea: ['地'], kwMeo: ['メ'], sign: '', mood: 0, createdAt: 1, updatedAt: 1, ...o });
 
@@ -12,7 +13,7 @@ async function boot(stores, answer = 'ok') {
   const dom = new JSDOM(html, { url: 'https://example.invalid/', runScripts: 'outside-only', pretendToBeVisual: true }); const w = dom.window;
   w.HTMLDialogElement.prototype.showModal = function () { setTimeout(() => { this.returnValue = answer; this.dispatchEvent(new w.Event('close')); }, 10); };
   w.localStorage.setItem('meo-reply-maker.v1', JSON.stringify({ user: null, currentStoreId: stores[0].id, stores, history: [], deleted: {}, histDeleted: {} }));
-  w.generateReplies = async () => [];
+  authOk(w); w.generateReplies = async () => [];
   w.location.hash = '#/settings'; w.eval(appjs); await wait(500);
   return w;
 }

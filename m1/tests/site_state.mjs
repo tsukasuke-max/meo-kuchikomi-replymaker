@@ -1,6 +1,7 @@
 // 静的サイト：店舗設定・履歴の、端末間の同期（api/state.php と js/sync.js）。PHP（php -S）が必要。Geminiは、使わない
 //   ①サーバー（state.php）：保存・衝突（409）・利用者ごとの分離・認証・サイズ・形式の確認 ②統合（merge）の規則 ③2つの端末（別々の保存領域）が、サーバーを通して、収束すること
 import { spawn, spawnSync } from 'node:child_process';
+import { setupUsers } from './_site_login.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,7 +11,7 @@ const D = path.dirname(fileURLToPath(import.meta.url)), M1 = path.join(D, '..');
 const results = []; const rec = (n, ok, d = '') => { results.push(ok); console.log((ok ? '合格 ' : '不合格 ') + n + (ok ? '' : ' :: ' + String(d).slice(0, 300))); };
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
 const PORT = 8840, BASE = `http://127.0.0.1:${PORT}`;
-const auth = (u) => 'Basic ' + Buffer.from(`${u}:pw`).toString('base64');
+const COOKIES = {}; const auth = (u) => COOKIES[u] || '';   // ログイン後の Cookie
 if (spawnSync('php', ['-v']).status !== 0) { console.log('php が見つかりません'); process.exit(2); }
 
 const T = fs.mkdtempSync(path.join(os.tmpdir(), 'm1state-')); fs.cpSync(path.join(M1, 'site'), T, { recursive: true });
@@ -20,7 +21,8 @@ const phpExt = path.join(path.dirname(spawnSync(process.platform === 'win32' ? '
 const phpArgs = fs.existsSync(phpExt) ? ['-d', `extension_dir=${phpExt}`, '-d', 'extension=curl', '-d', 'extension=mbstring', '-d', 'extension=openssl'] : [];
 const php = spawn('php', [...phpArgs, '-S', `127.0.0.1:${PORT}`, '-t', T], { stdio: 'ignore' });
 for (let i = 0; i < 30; i++) { try { await fetch(BASE + '/index.html'); break; } catch { await wait(200); } }
-const req = (method, user, body, headers = {}) => fetch(BASE + '/api/state.php', { method, headers: { ...(user ? { Authorization: auth(user) } : {}), ...(method === 'POST' ? { 'Content-Type': 'application/json', 'X-M1': '1' } : {}), ...headers }, body: body === undefined ? undefined : (typeof body === 'string' ? body : JSON.stringify(body)) }).then(async r => ({ status: r.status, json: await r.json().catch(() => null) }));
+Object.assign(COOKIES, await setupUsers(T, BASE, ['alice', 'bob', 'carol', 'dave', 'erin', 'frank', 'gina', 'hana', 'x']));
+const req = (method, user, body, headers = {}) => fetch(BASE + '/api/state.php', { method, headers: { ...(user ? { Cookie: auth(user) } : {}), ...(method === 'POST' ? { 'Content-Type': 'application/json', 'X-M1': '1' } : {}), ...headers }, body: body === undefined ? undefined : (typeof body === 'string' ? body : JSON.stringify(body)) }).then(async r => ({ status: r.status, json: await r.json().catch(() => null) }));
 const ST = (o = {}) => ({ stores: [{ id: 's1', name: 'A店', updatedAt: 10 }], history: [], deleted: {}, histDeleted: {}, ...o });
 try {
   // ---- ① サーバー ----
@@ -34,7 +36,7 @@ try {
   rec('衝突：古い rev で保存すると 409。最新の rev と state が、返る。保存は、変わらない', c.status === 409 && c.json.rev === 1 && c.json.state.stores[0].name === 'A店' && (await req('GET', 'alice')).json.state.stores[0].name === 'A店', JSON.stringify(c.json));
   const gb = await req('GET', 'bob');
   rec('利用者ごとに、分離される（aliceの保存が、bobに、見えない）', gb.json.rev === 0 && gb.json.state === null);
-  rec('JSON・X-M1 ヘッダーがない POST は、拒否（別のサイトからの送信の防止）', (await fetch(BASE + '/api/state.php', { method: 'POST', headers: { Authorization: auth('alice'), 'Content-Type': 'text/plain' }, body: JSON.stringify({ base_rev: 1, state: ST() }) })).status === 400 && (await fetch(BASE + '/api/state.php', { method: 'POST', headers: { Authorization: auth('alice'), 'Content-Type': 'application/json' }, body: JSON.stringify({ base_rev: 1, state: ST() }) })).status === 400);
+  rec('JSON・X-M1 ヘッダーがない POST は、拒否（別のサイトからの送信の防止）', (await fetch(BASE + '/api/state.php', { method: 'POST', headers: { Cookie: auth('alice'), 'Content-Type': 'text/plain' }, body: JSON.stringify({ base_rev: 1, state: ST() }) })).status === 400 && (await fetch(BASE + '/api/state.php', { method: 'POST', headers: { Cookie: auth('alice'), 'Content-Type': 'application/json' }, body: JSON.stringify({ base_rev: 1, state: ST() }) })).status === 400);
   rec('別のサイトからの要求（Origin）は、拒否（403）', (await req('GET', 'alice', undefined, { Origin: 'https://evil.example.invalid' })).status === 403);
   rec('不正な形（stores・history がない／配列でない）は、拒否（400）', (await req('POST', 'alice', { base_rev: 1, state: { stores: {}, history: [] } })).status === 400 && (await req('POST', 'alice', { base_rev: 1 })).status === 400 && (await req('POST', 'alice', 'not json')).status === 400);
   secrets({ state_max_bytes: 3000 });
@@ -47,7 +49,7 @@ try {
   // ---- ② 統合の規則 ----
   const sandbox = { console, setTimeout, clearTimeout, setInterval: (f, ms) => { const t = setInterval(f, ms); t.unref?.(); return t; }, clearInterval };
   const load = (user) => {   // 端末（別々の保存領域）を、1つ、作る
-    const store = new Map(); const w = { ...sandbox, localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) }, document: { addEventListener() {}, visibilityState: 'visible' }, addEventListener() {}, navigator: { onLine: true }, fetch: (u, o = {}) => fetch(`${BASE}/${u}`, { ...o, headers: { ...(o.headers || {}), Authorization: auth(user) } }) };
+    const store = new Map(); const w = { ...sandbox, localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) }, document: { addEventListener() {}, visibilityState: 'visible' }, addEventListener() {}, navigator: { onLine: true }, fetch: (u, o = {}) => fetch(`${BASE}/${u}`, { ...o, headers: { ...(o.headers || {}), Cookie: auth(user) } }) };
     w.window = w; vm.createContext(w); vm.runInContext(fs.readFileSync(path.join(M1, 'site/js/sync.js'), 'utf8'), w); return w;
   };
   const m = load('x').M1Sync;

@@ -1,13 +1,12 @@
-# 認証（親フォルダのBasic認証を、この中でも、必ず、要求する）
-Require valid-user
+# 認証は、サイト自身のログイン（auth.php・Cookie）で、PHPの中で、必ず、確認する（state.php・gemini.php）。
+#   この中では、Basic認証を、要求しない（親フォルダに、Basic認証が、残っている間は、そちらも、効く）。
 
-# 外から、直接、読ませない（秘密・設定・記録）
-<FilesMatch "^(secrets\.php|secrets\.sample\.php|tasks\.json|\.htaccess)$">
+# 外から、直接、読ませない（秘密・設定・記録・部品）
+<FilesMatch "^(secrets\.php|secrets\.sample\.php|tasks\.json|_lib\.php|\.htaccess)$">
   Require all denied
 </FilesMatch>
-# API は、POST のみ（認証を、この中でも、明示する：Files の中で、認証の指定がないと、Apacheが、認証を、求めない場合がある）
+# gemini.php は、POST のみ
 <Files "gemini.php">
-  Require valid-user
   <LimitExcept POST>
     Require all denied
   </LimitExcept>

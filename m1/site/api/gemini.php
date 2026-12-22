@@ -4,6 +4,7 @@
 //   APIキーは、secrets.php（ブラウザに、出ない。リポジトリに、入れない）。入力の本文は、ログに残さない（件数・トークン数のみ）。
 //   守り：①Basic認証（Webサーバー側）が、前提。ここでも、認証済みの利用者名を、確認する ②同じサイトからの要求のみ ③入力の長さ・回数の上限（利用者ごと・IPごと・1日の合計）④停止スイッチ（_data/DISABLED を作ると、止まる）
 declare(strict_types=1);
+require __DIR__ . '/_lib.php';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
@@ -31,11 +32,9 @@ $host = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
 foreach (['HTTP_ORIGIN', 'HTTP_REFERER'] as $h) {
     if (!empty($_SERVER[$h])) { $oh = strtolower((string)parse_url((string)$_SERVER[$h], PHP_URL_HOST)); $op = parse_url((string)$_SERVER[$h], PHP_URL_PORT); $o = $oh . ($op ? ':' . $op : ''); if ($o !== $host && $oh !== preg_replace('/:\d+$/', '', $host)) fail(403, 'forbidden', '許可されていない送信元です'); }
 }
-// 認証済みの利用者（Apacheが、Basic認証に成功したときに、渡す利用者名）。ない場合は、拒否（Basic認証の設定ミスで、公開されるのを防ぐ）。
-//   ※ Authorization ヘッダーが、付いているだけでは、認証済みと、みなさない（Apacheが、検証したとは、限らないため）。環境により、利用者名が、渡らないときは、secrets.php で 'require_user' => false にする（その場合は、Apacheの認証が、必須。.htaccess で、確認すること）
-$user = (string)($_SERVER['REMOTE_USER'] ?? $_SERVER['REDIRECT_REMOTE_USER'] ?? $_SERVER['PHP_AUTH_USER'] ?? '');
-if (($cfg['require_user'] ?? true) && $user === '') fail(401, 'unauthorized', '認証が必要です');
-$user = preg_replace('/[^A-Za-z0-9_.@-]/', '_', substr($user, 0, 60)) ?: 'anonymous';
+// 認証：サイト自身のログイン（Cookie）が、有効な利用者だけ。ない場合は、拒否（401）。Authorization ヘッダー・Basic認証の利用者名は、見ない
+$auth = m1_require_user();   // サイト自身のログイン（Cookie）。Basic認証の利用者名は、見ない
+$user = preg_replace('/[^A-Za-z0-9_.@-]/', '_', substr($auth['user'], 0, 60)) ?: 'anonymous';
 
 // 設定（認証の後で、確認する：認証前に、設定の有無を、教えない）
 if (!is_array($cfg) || empty($cfg['api_key']) || !is_string($cfg['api_key'])) fail(500, 'config', 'サーバーの設定（secrets.php）が、ありません。管理者に、連絡してください');

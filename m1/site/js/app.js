@@ -47,7 +47,8 @@
     return seed();
   }
   let state = load();
-  if (!state.user) { state.user = { email: 'アクセス制限（ID・パスワード）で、ログイン済み' }; }   // 利用者の確認は、サーバーのアクセス制限（Basic認証）で行う。この画面の、仮のログインは、使わない
+  state.user = null;   // ログインの確認（サーバー）が、済むまで、画面は、出さない
+  const USER_KEY = 'meo-reply-maker.user', REV_KEY = 'meo-reply-maker.rev';
   { const seedKey = window.M1Sync.storeKey(seed().stores[0]); for (const s of state.stores) { if (s.createdAt === undefined) s.createdAt = 0; if (s.h === undefined) { const k = window.M1Sync.storeKey(s); s.h = k; s.updatedAt = k === seedKey ? 0 : Date.now(); } } }   // 同期の導入前のデータ：サンプルのままの店舗は、更新時刻0（どの端末でも、同じ）。手を入れた店舗は、今の時刻（古いサンプルで、上書きされない）
   if (!state.deleted || Array.isArray(state.deleted)) state.deleted = {};
   if (!state.histDeleted || Array.isArray(state.histDeleted)) state.histDeleted = {};
@@ -140,7 +141,7 @@
       <aside class="sidebar">
         <a class="brand" href="#/reply">${LOGO}<span>口コミ返信メーカー</span></a>
         <nav class="nav" aria-label="メインメニュー">${link('reply', 'msg', '返信をつくる')}${link('history', 'clock', '履歴')}${link('settings', 'sliders', '店舗設定')}</nav>
-        <div class="side-foot"><span class="muted small">アクセス制限で保護中</span><span class="muted small" id="sync-status" role="status" aria-live="polite">${syncText(window.M1Sync.status())}</span></div>
+        <div class="side-foot"><span class="muted small">ログイン中：${esc(state.user ? state.user.id : '')}</span><button type="button" class="btn btn-text" data-action="logout" style="min-height:36px;padding:0">ログアウト</button><span class="muted small" id="sync-status" role="status" aria-live="polite">${syncText(window.M1Sync.status())}</span></div>
       </aside>
       <div class="content">
         <div class="topbar">
@@ -160,7 +161,18 @@
   function refreshSwitcher() { const el = $('#switcher'); if (el) el.innerHTML = switcherHtml(); }
 
   /* ---------- Login ---------- */
+  /* ---------- ログイン・ログアウト（サイト自身のログイン。api/auth.php） ---------- */
+  async function authApi(method, body) {
+    const r = await fetch('api/auth.php', { method, credentials: 'same-origin', headers: method === 'POST' ? { 'Content-Type': 'application/json', 'X-M1': '1' } : { 'X-M1': '1' }, body: body ? JSON.stringify(body) : undefined });
+    let j = null; try { j = await r.json(); } catch (e) { /* ignore */ }
+    return { status: r.status, json: j };
+  }
+  async function checkAuth() {   // ok（ログイン中）／none（ログインしていない）／offline（サーバーに、つながらない）
+    try { const r = await authApi('GET'); if (r.status === 200 && r.json && r.json.user) return { status: 'ok', user: r.json.user }; return { status: r.status === 401 ? 'none' : 'offline' }; }
+    catch (e) { return { status: 'offline' }; }
+  }
   function viewLogin() {
+    const msg = ui.loginMsg || '';
     return `
     <div class="auth">
       <section class="auth-hero" aria-label="サービス紹介">
@@ -168,39 +180,69 @@
         <h1>クチコミ返信を、<br>1分で終わらせる。</h1>
         <ul>
           <li>${icon('check')}クチコミを貼ると、返信文を3件自動で作成</li>
-          <li>${icon('check')}長さと雰囲気を指定。地域名・キーワードも自然に反映</li>
+          <li>${icon('check')}店舗の紹介文・キーワードを、自然に反映</li>
           <li>${icon('check')}複数店舗をワンタップで切り替え</li>
         </ul>
       </section>
       <section class="card auth-card stack" aria-labelledby="login-h">
         <h2 id="login-h" style="font-size:20px">ログイン</h2>
+        <p class="notice" id="login-msg" role="alert" ${msg ? '' : 'hidden'}>${icon('alert')}<span>${esc(msg)}</span></p>
         <form id="login-form" class="stack" novalidate style="gap:16px">
-          <div class="field"><label for="email">メールアドレス</label>
-            <input class="input" id="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" aria-describedby="email-err">
-            <p class="error" id="email-err" hidden></p></div>
+          <div class="field"><label for="login-id">ID</label>
+            <input class="input" id="login-id" type="text" inputmode="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="id-err">
+            <p class="error" id="id-err" hidden></p></div>
           <div class="field"><label for="pw">パスワード</label>
-            <div class="pw"><input class="input" id="pw" type="password" autocomplete="current-password" aria-describedby="pw-help pw-err">
+            <div class="pw"><input class="input" id="pw" type="password" autocomplete="current-password" aria-describedby="pw-err">
               <button type="button" data-action="toggle-pw" aria-controls="pw" aria-pressed="false">表示</button></div>
-            <p class="help" id="pw-help">8文字以上</p><p class="error" id="pw-err" hidden></p></div>
-          <div class="row row-between"><label class="check" style="font-weight:400"><input type="checkbox" checked>ログイン状態を保持</label>
-            <button type="button" class="btn btn-text" data-action="soon">パスワードを忘れた方</button></div>
-          <button class="btn btn-primary btn-lg" type="submit">ログイン</button>
+            <p class="error" id="pw-err" hidden></p></div>
+          <button class="btn btn-primary btn-lg" type="submit" id="login-btn">ログイン</button>
         </form>
-        <button type="button" class="btn btn-secondary btn-lg" style="min-height:52px" data-action="soon">Googleアカウントで続ける</button>
-        <p class="small muted" style="text-align:center">はじめての方は <button type="button" class="btn btn-text" style="min-height:44px;padding:0 6px" data-action="soon">新規登録（無料で試す）</button></p>
-        <p class="small muted" style="text-align:center">デモ版：入力した内容はこの端末の中だけで扱われます。</p>
+        <p class="small muted">ログイン状態は、最長30日間、保たれます。共用のパソコン・スマホでは、使い終わったら、必ず、ログアウトしてください。</p>
+        <p class="small muted">IDやパスワードが、分からないときは、管理者（代表）に、連絡してください。</p>
       </section>
     </div>`;
   }
-  function submitLogin() {
-    const email = $('#email'), pw = $('#pw');
-    const errs = [];
-    const setErr = (input, errEl, msg) => { input.setAttribute('aria-invalid', msg ? 'true' : 'false'); errEl.hidden = !msg; errEl.innerHTML = msg ? icon('alert') + esc(msg) : ''; if (msg) errs.push(input); };
-    setErr(email, $('#email-err'), !email.value.trim() ? 'メールアドレスを入力してください。' : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim()) ? 'メールアドレスの形式が正しくありません。（例：you@example.com）' : '');
-    setErr(pw, $('#pw-err'), !pw.value ? 'パスワードを入力してください。' : pw.value.length < 8 ? 'パスワードは8文字以上で入力してください。' : '');
-    if (errs.length) { errs[0].focus(); return; }
-    state.user = { email: email.value.trim() };
-    save(); go('reply'); if (location.hash === '#/reply') render();
+  function showLogin(msg = '') { state.user = null; ui.loginMsg = msg; if (location.hash !== '#/login') location.hash = '#/login'; render(false); }
+  function onSessionLost() {   // ログインの有効期限が、切れた（別の端末で、パスワードが、変えられた場合も）。この端末の、保存していない変更は、残す
+    if (!state.user) return;
+    window.M1Sync.stop(); showLogin('ログインの有効期限が、切れました。もう一度、ログインしてください。');
+  }
+  window.addEventListener('m1-auth-lost', onSessionLost);
+  async function submitLogin() {
+    const idEl = $('#login-id'), pw = $('#pw'), msg = $('#login-msg'), btn = $('#login-btn');
+    const setErr = (input, errEl, m) => { input.setAttribute('aria-invalid', m ? 'true' : 'false'); errEl.hidden = !m; errEl.innerHTML = m ? icon('alert') + esc(m) : ''; return !!m; };
+    const bad = [setErr(idEl, $('#id-err'), !idEl.value.trim() ? 'IDを入力してください。' : ''), setErr(pw, $('#pw-err'), !pw.value ? 'パスワードを入力してください。' : '')];
+    if (bad.some(Boolean)) { (bad[0] ? idEl : pw).focus(); return; }
+    btn.disabled = true; btn.textContent = 'ログイン中…'; msg.hidden = true;
+    try {
+      const r = await authApi('POST', { action: 'login', user: idEl.value.trim(), password: pw.value });
+      if (r.status === 200) { pw.value = ''; location.hash = '#/reply'; location.reload(); return; }   // ログイン後は、読み直して、最初から、始める（別の利用者の、データが、混ざらない）
+      msg.hidden = false; msg.innerHTML = icon('alert') + '<span>' + esc((r.json && r.json.error && r.json.error.message) || 'ログインできませんでした') + '</span>';
+      pw.value = ''; pw.focus();
+    } catch (e) { msg.hidden = false; msg.innerHTML = icon('alert') + '<span>サーバーに、つながりません。通信の状態を、確認して、もう一度、お試しください。</span>'; }
+    btn.disabled = false; btn.textContent = 'ログイン';
+  }
+  async function doLogout() {
+    let ok = true;   // サーバーに、保存できていない変更が、あれば、確認する
+    try { await window.M1Sync.sync(); for (let i = 0; i < 25 && window.M1Sync.status() === 'syncing'; i++) await new Promise(r => setTimeout(r, 200)); ok = window.M1Sync.status() === 'synced'; } catch (e) { ok = false; }
+    if (!ok && !(await confirmDialog('保存できていない変更があります', 'いま、ログアウトすると、この端末の、まだサーバーに保存できていない変更は、失われます。', 'ログアウトする'))) return;
+    try { await authApi('POST', { action: 'logout' }); } catch (e) { /* サーバーに、つながらなくても、この端末の、データは、消す */ }
+    localStorage.removeItem(KEY); localStorage.removeItem(REV_KEY); localStorage.removeItem(USER_KEY);   // 共用の端末で、次の人に、前の人の、店舗・履歴が、見えないように
+    location.hash = '#/login'; location.reload();
+  }
+  async function submitPwChange() {
+    const cur = $('#pwc-cur'), nx = $('#pwc-new'), cf = $('#pwc-cf'), out = $('#pwc-msg'), btn = $('#pwc-btn');
+    const say = (m, ok) => { out.hidden = false; out.className = ok ? 'small' : 'error'; out.style.color = ok ? 'var(--brand)' : ''; out.innerHTML = (ok ? '' : icon('alert')) + esc(m); };
+    if (!cur.value) { say('現在のパスワードを入力してください。'); cur.focus(); return; }
+    if ([...nx.value].length < 10) { say('新しいパスワードは、10文字以上にしてください。'); nx.focus(); return; }
+    if (nx.value !== cf.value) { say('新しいパスワードと、確認用が、一致しません。'); cf.focus(); return; }
+    btn.disabled = true; btn.textContent = '変更中…';
+    try {
+      const r = await authApi('POST', { action: 'change_password', current: cur.value, next: nx.value });
+      if (r.status === 200) { cur.value = nx.value = cf.value = ''; say('パスワードを変更しました。ほかの端末は、ログアウトされます。', true); toast('パスワードを変更しました。'); }
+      else say((r.json && r.json.error && r.json.error.message) || '変更できませんでした');
+    } catch (e) { say('サーバーに、つながりません。通信の状態を、確認して、もう一度、お試しください。'); }
+    btn.disabled = false; btn.textContent = 'パスワードを変更する';
   }
 
   /* ---------- Reply ---------- */
@@ -411,8 +453,19 @@
     </section>
     ${trashHtml()}
     <section class="card stack" aria-labelledby="acc-h"><h2 id="acc-h">アカウント</h2>
-      <p class="muted">${esc(state.user.email)}</p>
-      <p class="muted small">このサイトは、ID・パスワードを知っている人だけが、使えます。店舗の設定・履歴は、サーバーに保存され、同じID・パスワードでログインした、ほかの端末にも、反映されます。</p></section>`;
+      <p>ログイン中のID：<strong>${esc(state.user ? state.user.id : '')}</strong></p>
+      <p class="muted small">店舗の設定・履歴は、サーバーに保存され、同じIDでログインした、ほかの端末にも、反映されます。共用の端末では、使い終わったら、ログアウトしてください。</p>
+      <div class="row"><button type="button" class="btn btn-secondary" data-action="logout">ログアウト</button></div>
+      <form id="pw-form" class="stack" novalidate style="gap:12px;border-top:1px solid var(--line);padding-top:16px" autocomplete="off">
+        <h3 style="font-size:16px">パスワードを変更する</h3>
+        <div class="field"><label for="pwc-cur">現在のパスワード</label><input class="input" id="pwc-cur" type="password" autocomplete="current-password"></div>
+        <div class="field"><label for="pwc-new">新しいパスワード（10文字以上）</label><input class="input" id="pwc-new" type="password" autocomplete="new-password"></div>
+        <div class="field"><label for="pwc-cf">新しいパスワード（確認）</label><input class="input" id="pwc-cf" type="password" autocomplete="new-password"></div>
+        <p id="pwc-msg" role="alert" hidden></p>
+        <div class="row"><button class="btn btn-outline" type="submit" id="pwc-btn">パスワードを変更する</button></div>
+        <p class="muted small">変更すると、ほかの端末は、ログアウトされます。</p>
+      </form>
+    </section>`;
     kwList();
   }
   const KW_KINDS = { area: { key: 'kwArea', max: 20 }, meo: { key: 'kwMeo', max: 20 } };
@@ -461,7 +514,7 @@
     switch (a) {
       case 'soon': toast('この機能は準備中です。'); break;
       case 'toggle-pw': { const p = $('#pw'); const show = p.type === 'password'; p.type = show ? 'text' : 'password'; t.textContent = show ? '隠す' : '表示'; t.setAttribute('aria-pressed', String(show)); break; }
-      case 'logout': state.user = null; save(); ui.results = null; ui.status = 'idle'; go('login'); render(); break;
+      case 'logout': await doLogout(); break;
       case 'toggle-menu': ui.menu = !ui.menu; refreshSwitcher(); if (ui.menu) $('#store-menu button[aria-current="true"]').focus(); else $('.switcher-btn').focus(); break;
       case 'pick-store': {
         state.currentStoreId = t.dataset.id; save(); ui.menu = false;
@@ -516,6 +569,7 @@
 
   document.addEventListener('submit', (e) => {
     if (e.target.id === 'login-form') { e.preventDefault(); submitLogin(); }
+    if (e.target.id === 'pw-form') { e.preventDefault(); submitPwChange(); }
     if (e.target.id === 'reply-form') { e.preventDefault(); runGenerate(); }
   });
 
@@ -552,9 +606,22 @@
   }
   function afterRemote() { if (typing()) pendingRender = true; else render(false); toast('他の端末の変更を、反映しました。'); }
   if (trashFixed || normalizeTrash()) save();   // 起動時：期限切れの、削除した店舗を、完全に消す
-  window.M1Sync.start({ get: () => state, set: applyRemote, onRemote: afterRemote, onStatus: (s) => { const el = $('#sync-status'); if (el) el.textContent = syncText(s); } });
+  function startSync() { window.M1Sync.start({ get: () => state, set: applyRemote, onRemote: afterRemote, onStatus: (s) => { const el = $('#sync-status'); if (el) el.textContent = syncText(s); if (s === 'auth') onSessionLost(); } }); }
 
   /* ---------- start ---------- */
-  if (!location.hash) location.hash = state.user ? '#/reply' : '#/login';
-  render(false);
+  function enterApp(user) {
+    const last = localStorage.getItem(USER_KEY);
+    if (last && last !== user) { localStorage.removeItem(KEY); localStorage.removeItem(REV_KEY); localStorage.setItem(USER_KEY, user); location.reload(); return; }   // この端末の、前の利用者の、データは、見せない・混ぜない
+    localStorage.setItem(USER_KEY, user);
+    state.user = { id: user };
+    if (!location.hash || location.hash === '#/login') location.hash = '#/reply';
+    startSync(); render(false);
+  }
+  (async function boot() {
+    $('#app').innerHTML = '<p class="muted" style="padding:32px" role="status">読み込み中…</p>';
+    const a = await checkAuth();
+    if (a.status === 'ok') enterApp(a.user);
+    else if (a.status === 'offline' && localStorage.getItem(USER_KEY)) enterApp(localStorage.getItem(USER_KEY));   // オフライン：この端末の、データを、そのまま、使える（つながると、同期。ログインが、切れていれば、そこで、ログイン画面）
+    else showLogin(a.status === 'offline' ? 'サーバーに、つながりません。通信の状態を、確認してください。' : '');
+  })();
 })();

@@ -83,5 +83,6 @@
     root.addEventListener('focus', () => sync());
     root.addEventListener('online', () => sync());
   }
-  root.M1Sync = { start, schedule, sync, touch, storeKey, merge, pick, same, status: () => status };
+  function stop() { clearTimeout(timer); clearInterval(pollTimer); cfg = null; }   // ログインが、切れたとき：同期を、止める
+  root.M1Sync = { start, stop, schedule, sync, touch, storeKey, merge, pick, same, status: () => status };
 })(typeof window !== 'undefined' ? window : globalThis);

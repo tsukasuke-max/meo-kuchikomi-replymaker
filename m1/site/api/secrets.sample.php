@@ -7,5 +7,8 @@ return [
     'per_user_10min' => 60,      // 利用者ごと、10分あたり
     'per_ip_10min' => 60,        // IPごと、10分あたり
     'max_input_chars' => 9000,   // 1回の入力の、最大文字数
-    'require_user' => true,      // Basic認証の利用者名が、渡らないサーバーでは false（その場合は、Basic認証が、必須）
+    // ログイン（サイト自身の認証）。ユーザーは、scripts/site_users.mjs で、作る（パスワードは、ハッシュで、_data/users.json に、保存）
+    // 'login_fail_per_user' => 8,   // 15分間に、このIDで、失敗できる回数（超えると、しばらく、ログイン不可）
+    // 'login_fail_per_ip'   => 40,  // 15分間に、この接続元で、失敗できる回数
+    // 'cookie_secure'       => true, // 既定：https のときは、Secure を、付ける（開発の localhost だけ、付けない）
 ];
