@@ -2,13 +2,13 @@
 //   AIの呼び出しは、サーバーの中継（api/gemini.php）を通す（APIキーは、ブラウザに、出ない。AIへの指示・形・モデルは、サーバー側で、固定）。
 //   M1のモジュールは、js/m1/ に、そのまま、コピーしたもの（scripts/build_site.mjs で、生成。サーバー（Xserver）が、.mjs を、500にするため、拡張子は .js）。
 //   守ること：重大案件・事実確認の語（DBの規則と同じ）を含む口コミは、AIを呼ばず、保留（返信案を作らない）。AIが重大・事実確認と判断したときも、保留。品質検査に通らないときは、1回、作り直し、それでも通らなければ、人の対応。
-import { analyzeReviewV2 } from './m1/analysis_v2.js?v=acee3fda0d';
-import { createGeminiClient } from './m1/ai/gemini_client.js?v=acee3fda0d';
-import { createGeminiProvider } from './m1/ai/providers.js?v=acee3fda0d';
-import { runReplyPipeline } from './m1/ai/pipeline.js?v=acee3fda0d';
-import { createUsageRecorder } from './m1/ai/usage.js?v=acee3fda0d';
-import { SEVERE_RULES } from './m1/rules_data.js?v=acee3fda0d';
-import { MODELS, SYSTEM_TEXTS } from './m1/models.js?v=acee3fda0d';
+import { analyzeReviewV2 } from './m1/analysis_v2.js?v=cbdd130d35';
+import { createGeminiClient } from './m1/ai/gemini_client.js?v=cbdd130d35';
+import { createGeminiProvider } from './m1/ai/providers.js?v=cbdd130d35';
+import { runReplyPipeline } from './m1/ai/pipeline.js?v=cbdd130d35';
+import { createUsageRecorder } from './m1/ai/usage.js?v=cbdd130d35';
+import { SEVERE_RULES } from './m1/rules_data.js?v=cbdd130d35';
+import { MODELS, SYSTEM_TEXTS } from './m1/models.js?v=cbdd130d35';
 
 const API = 'api/gemini.php';
 const taskOf = (system) => Object.keys(SYSTEM_TEXTS).find(t => SYSTEM_TEXTS[t] === system) || null;

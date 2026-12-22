@@ -94,5 +94,6 @@ rec('エラー：分かりやすい文言が、通知される（「失敗しま
   const px = (re) => { const m = re.exec(css); return m ? +m[1] : null; };
   rec('デザイン基準（PONCHA AI STUDIO）：本文は、16px以上。補足（small・help・error）は、14px以上', px(/body \{[^}]*font: 400 (\d+)px/) >= 16 && px(/\.small \{ font-size: (\d+)px/) >= 14 && px(/\.help \{ font-size: (\d+)px/) >= 14 && px(/\.error \{ font-size: (\d+)px/) >= 14);
   rec('押す部分は、44px以上（左下のボタン。キーワードの「×」は、押せる範囲を、::after で広げる）', px(/\.side-btn \{ width: 100%; min-height: (\d+)px/) >= 44 && /\.kw button::after \{ content: ''; position: absolute; inset: -4px; \}/.test(css) && px(/\.kw button \{ width: (\d+)px/) + 8 >= 44);
+  rec('店舗設定の「アカウント」の欄：パソコン（1024px以上）では、出さない（左下に、同じボタンがある）。スマホでは、出す（ログアウト・パスワード変更の、入口）', /@media \(min-width: 1024px\) \{ \.account-card \{ display: none; \} \}/.test(css) && !/\.account-card \{ display: none; \}\s*$/m.test(css.replace(/@media[^}]*\}\s*\}/g, '')));
   rec('星の色：金色＋縁取り。おすすめのカード・注意の帯の、スタイルがある。箱の中の箱を、作らない（星の枠・キーワードの枠に、背景・外枠が、ない）', /--star: #C98200/.test(css) && /\.reply\.is-rec \{ border: 2px solid var\(--brand\)/.test(css) && /\.reply-warn \{/.test(css) && /\.rating-field \{ padding: 0; border: 0; background: transparent/.test(css) && /\.box \{ background: transparent/.test(css)); }
 const ng = results.filter(x => !x).length; console.log(`静的サイトの画面：合格 ${results.length - ng}／不合格 ${ng}`); process.exit(ng ? 1 : 0);

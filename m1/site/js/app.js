@@ -468,7 +468,7 @@
       <div class="row row-between"><button type="button" class="btn btn-text" data-action="del-store" style="color:var(--danger)" ${live().length < 2 ? 'disabled' : ''}>${icon('trash')}この店舗を削除</button></div>
     </section>
     ${trashHtml()}
-    <section class="card stack" aria-labelledby="acc-h"><h2 id="acc-h">アカウント</h2>
+    <section class="card stack account-card" aria-labelledby="acc-h"><h2 id="acc-h">アカウント</h2>
       <p>ログイン中のID：<strong>${esc(state.user ? state.user.id : '')}</strong></p>
       <p class="muted small">店舗の設定・履歴は、サーバーに保存され、同じIDでログインした、ほかの端末にも、反映されます。共用の端末では、使い終わったら、ログアウトしてください。</p>
       <div class="row" style="gap:8px"><button type="button" class="btn btn-secondary" data-action="logout">ログアウト</button></div>

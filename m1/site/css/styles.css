@@ -252,3 +252,6 @@ main:focus, h1:focus, h1:focus-visible { outline: none; box-shadow: none; }
 .reply-warn svg { flex: none; margin-top: 3px; }
 /* ログイン画面：一言のコンセプト */
 .auth-concept { margin: -4px 0 12px; color: var(--brand); font-weight: 700; letter-spacing: .04em; }
+
+/* 店舗設定の「アカウント」：パソコンは、左下に、同じボタンがあるので、出さない。スマホ（左の欄がない）だけ、出す */
+@media (min-width: 1024px) { .account-card { display: none; } }
