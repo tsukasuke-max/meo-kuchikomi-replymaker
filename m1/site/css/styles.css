@@ -258,3 +258,9 @@ main:focus, h1:focus, h1:focus-visible { outline: none; box-shadow: none; }
 
 /* 紹介文：書いた内容が、すべて見える高さに（自動で広がる。750字でも1500字でも、スクロール不要）。手で、縦に、広げることもできる */
 .intro-area { min-height: 15em; overflow-y: hidden; resize: vertical; }
+
+/* ログイン画面：運営会社のロゴ（説明文の下）。背景は透明。暗い画面設定では、黒い文字が見えなくなるので、白い台に載せる */
+.auth-owner { margin-top: 16px; }
+.auth-logo { display: block; width: 240px; max-width: 100%; height: auto; }
+@media (max-width: 860px) { .auth-logo { width: 200px; } }
+@media (prefers-color-scheme: dark) { .auth-logo { box-sizing: content-box; background: #fff; padding: 10px 14px; border-radius: 12px; max-width: calc(100% - 28px); } }

@@ -184,6 +184,7 @@
           <li>${icon('check')}店舗の紹介文・キーワードを、自然に反映</li>
           <li>${icon('check')}複数店舗をワンタップで切り替え</li>
         </ul>
+        <div class="auth-owner"><img class="auth-logo" src="img/ponchan-logo.png" alt="ぽんちゃ株式会社" width="240" height="39"></div>
       </section>
       <section class="card auth-card stack" aria-labelledby="login-h">
         <h2 id="login-h" style="font-size:20px">ログイン</h2>
