@@ -141,7 +141,7 @@
       <aside class="sidebar">
         <a class="brand" href="#/reply">${LOGO}<span>口コミ返信メーカー</span></a>
         <nav class="nav" aria-label="メインメニュー">${link('reply', 'msg', '返信をつくる')}${link('history', 'clock', '履歴')}${link('settings', 'sliders', '店舗設定')}</nav>
-        <div class="side-foot"><span class="muted small">ログイン中：${esc(state.user ? state.user.id : '')}</span><button type="button" class="btn btn-text" data-action="logout" style="min-height:36px;padding:0">ログアウト</button><span class="muted small" id="sync-status" role="status" aria-live="polite">${syncText(window.M1Sync.status())}</span></div>
+        <div class="side-foot"><span class="muted small">ログイン中：${esc(state.user ? state.user.id : '')}</span><button type="button" class="btn btn-text" data-action="open-pw" style="min-height:36px;padding:0">パスワードを変更</button><button type="button" class="btn btn-text" data-action="logout" style="min-height:36px;padding:0">ログアウト</button><span class="muted small" id="sync-status" role="status" aria-live="polite">${syncText(window.M1Sync.status())}</span></div>
       </aside>
       <div class="content">
         <div class="topbar">
@@ -230,6 +230,22 @@
     localStorage.removeItem(KEY); localStorage.removeItem(REV_KEY); localStorage.removeItem(USER_KEY);   // 共用の端末で、次の人に、前の人の、店舗・履歴が、見えないように
     location.hash = '#/login'; location.reload();
   }
+  function openPwDialog() {   // パスワード変更の入力（小さなウィンドウ）。パソコンは、左下のボタン。スマホは、店舗設定の「アカウント」のボタン
+    const old = $('#pw-dialog'); if (old) old.remove();
+    const d = document.createElement('dialog'); d.id = 'pw-dialog'; d.className = 'dialog'; d.setAttribute('aria-labelledby', 'pwd-title');
+    d.innerHTML = `<form id="pw-form" class="stack" novalidate autocomplete="off" style="gap:12px">
+      <h2 id="pwd-title" class="dialog-title">パスワードを変更する</h2>
+      <p class="muted small">ログイン中のID：<strong>${esc(state.user ? state.user.id : '')}</strong>。変更すると、ほかの端末は、ログアウトされます。</p>
+      <div class="field"><label for="pwc-cur">現在のパスワード</label><input class="input" id="pwc-cur" type="password" autocomplete="current-password"></div>
+      <div class="field"><label for="pwc-new">新しいパスワード（8文字以上）</label><input class="input" id="pwc-new" type="password" autocomplete="new-password"></div>
+      <div class="field"><label for="pwc-cf">新しいパスワード（確認）</label><input class="input" id="pwc-cf" type="password" autocomplete="new-password"></div>
+      <p id="pwc-msg" role="alert" hidden></p>
+      <div class="dialog-actions" style="margin-top:4px"><button type="button" class="btn btn-secondary" data-action="close-pw">閉じる</button><button class="btn btn-primary" type="submit" id="pwc-btn">パスワードを変更する</button></div>
+    </form>`;
+    document.body.appendChild(d); d.addEventListener('close', () => d.remove());
+    d.showModal(); const c = $('#pwc-cur'); if (c) c.focus();
+  }
+  function closePwDialog() { const d = $('#pw-dialog'); if (!d) return; try { d.close(); } catch (e) { /* ignore */ } d.remove(); }
   async function submitPwChange() {
     const cur = $('#pwc-cur'), nx = $('#pwc-new'), cf = $('#pwc-cf'), out = $('#pwc-msg'), btn = $('#pwc-btn');
     const say = (m, ok) => { out.hidden = false; out.className = ok ? 'small' : 'error'; out.style.color = ok ? 'var(--brand)' : ''; out.innerHTML = (ok ? '' : icon('alert')) + esc(m); };
@@ -239,7 +255,7 @@
     btn.disabled = true; btn.textContent = '変更中…';
     try {
       const r = await authApi('POST', { action: 'change_password', current: cur.value, next: nx.value });
-      if (r.status === 200) { cur.value = nx.value = cf.value = ''; say('パスワードを変更しました。ほかの端末は、ログアウトされます。', true); toast('パスワードを変更しました。'); }
+      if (r.status === 200) { cur.value = nx.value = cf.value = ''; say('パスワードを変更しました。ほかの端末は、ログアウトされます。', true); toast('パスワードを変更しました。ほかの端末は、ログアウトされます。'); setTimeout(closePwDialog, 1800); }
       else say((r.json && r.json.error && r.json.error.message) || '変更できませんでした');
     } catch (e) { say('サーバーに、つながりません。通信の状態を、確認して、もう一度、お試しください。'); }
     btn.disabled = false; btn.textContent = 'パスワードを変更する';
@@ -455,16 +471,8 @@
     <section class="card stack" aria-labelledby="acc-h"><h2 id="acc-h">アカウント</h2>
       <p>ログイン中のID：<strong>${esc(state.user ? state.user.id : '')}</strong></p>
       <p class="muted small">店舗の設定・履歴は、サーバーに保存され、同じIDでログインした、ほかの端末にも、反映されます。共用の端末では、使い終わったら、ログアウトしてください。</p>
-      <div class="row"><button type="button" class="btn btn-secondary" data-action="logout">ログアウト</button></div>
-      <form id="pw-form" class="stack" novalidate style="gap:12px;border-top:1px solid var(--line);padding-top:16px" autocomplete="off">
-        <h3 style="font-size:16px">パスワードを変更する</h3>
-        <div class="field"><label for="pwc-cur">現在のパスワード</label><input class="input" id="pwc-cur" type="password" autocomplete="current-password"></div>
-        <div class="field"><label for="pwc-new">新しいパスワード（8文字以上）</label><input class="input" id="pwc-new" type="password" autocomplete="new-password"></div>
-        <div class="field"><label for="pwc-cf">新しいパスワード（確認）</label><input class="input" id="pwc-cf" type="password" autocomplete="new-password"></div>
-        <p id="pwc-msg" role="alert" hidden></p>
-        <div class="row"><button class="btn btn-outline" type="submit" id="pwc-btn">パスワードを変更する</button></div>
-        <p class="muted small">変更すると、ほかの端末は、ログアウトされます。</p>
-      </form>
+      <div class="row" style="gap:8px"><button type="button" class="btn btn-secondary" data-action="logout">ログアウト</button></div>
+      <div class="row"><button type="button" class="btn btn-outline" data-action="open-pw">パスワードを変更する</button></div>
     </section>`;
     kwList();
   }
@@ -515,6 +523,8 @@
       case 'soon': toast('この機能は準備中です。'); break;
       case 'toggle-pw': { const p = $('#pw'); const show = p.type === 'password'; p.type = show ? 'text' : 'password'; t.textContent = show ? '隠す' : '表示'; t.setAttribute('aria-pressed', String(show)); break; }
       case 'logout': await doLogout(); break;
+      case 'open-pw': openPwDialog(); break;
+      case 'close-pw': closePwDialog(); break;
       case 'toggle-menu': ui.menu = !ui.menu; refreshSwitcher(); if (ui.menu) $('#store-menu button[aria-current="true"]').focus(); else $('.switcher-btn').focus(); break;
       case 'pick-store': {
         state.currentStoreId = t.dataset.id; save(); ui.menu = false;

@@ -19,7 +19,7 @@ async function boot({ preset = {}, authGet = () => J(401, { error: { message: 'x
     if (url.includes('state.php')) return m === 'GET' ? stateGet() : statePost(body);
     throw new Error('offline');
   };
-  w.HTMLDialogElement.prototype.showModal = function () { setTimeout(() => { this.returnValue = w.__dialogAnswer || 'ok'; this.dispatchEvent(new w.Event('close')); }, 10); };
+  w.HTMLDialogElement.prototype.showModal = function () { if (this.id !== 'confirm') { this.setAttribute('open', ''); return; } setTimeout(() => { this.returnValue = w.__dialogAnswer || 'ok'; this.dispatchEvent(new w.Event('close')); }, 10); };
   for (const [k, v] of Object.entries(preset)) w.localStorage.setItem(k, v);
   w.generateReplies = async () => []; w.location.hash = hash; w.eval(appjs); await wait(500);
   return { w, d: w.document, calls };
@@ -44,7 +44,7 @@ const withData = (name) => ({ [KEY]: JSON.stringify({ user: null, currentStoreId
 
 { const { d, calls } = await boot({ authGet: () => J(200, { ok: true, user: 'alice' }), preset: { ...withData('店A'), [UKEY]: 'alice' }, hash: '#/settings' });
   rec('ログイン済み：アプリの画面。左の欄に、ログイン中のIDと、ログアウト。同期が、始まる', !!d.querySelector('.sidebar') && /ログイン中：alice/.test(d.querySelector('.side-foot').textContent) && !!d.querySelector('.side-foot [data-action=logout]') && calls.some(c => c.url.includes('state.php')));
-  rec('店舗設定の「アカウント」：IDと、ログアウトと、パスワード変更（3つの入力欄）', /ログイン中のID：alice/.test(d.body.textContent) && !!d.querySelector('#view [data-action=logout]') && !!d.querySelector('#pwc-cur') && !!d.querySelector('#pwc-new') && !!d.querySelector('#pwc-cf')); }
+  rec('パソコンの左下：「パスワードを変更」と「ログアウト」のボタン。店舗設定の「アカウント」：IDと、ログアウトと、パスワード変更のボタン（入力欄は、ウィンドウの中だけ）', !!d.querySelector('.side-foot [data-action=open-pw]') && !!d.querySelector('.side-foot [data-action=logout]') && /ログイン中のID：alice/.test(d.body.textContent) && !!d.querySelector('#view [data-action=logout]') && !!d.querySelector('#view [data-action=open-pw]') && !d.querySelector('#pwc-cur') && !d.querySelector('#pw-dialog')); }
 
 // セッション切れ（同期が、401）
 { let expired = false;
@@ -77,6 +77,8 @@ const withData = (name) => ({ [KEY]: JSON.stringify({ user: null, currentStoreId
 
 // パスワード変更
 { const { d, w, calls } = await boot({ authGet: () => J(200, { ok: true, user: 'alice' }), preset: { ...withData('店A'), [UKEY]: 'alice' }, authPost: (b) => (b.action === 'change_password' ? (b.current === 'old-password-1' ? J(200, { ok: true }) : J(401, { error: { message: '現在のパスワードが、違います' } })) : J(200, { ok: true })) });
+  d.querySelector('.side-foot [data-action=open-pw]').click(); await wait(100);
+  rec('左下の「パスワードを変更」を押すと、ウィンドウ（ダイアログ）が開き、現在・新しい・確認の3つの入力欄と、「閉じる」がある', !!d.querySelector('#pw-dialog') && !!d.querySelector('#pw-dialog #pwc-cur') && !!d.querySelector('#pw-dialog #pwc-new') && !!d.querySelector('#pw-dialog #pwc-cf') && !!d.querySelector('#pw-dialog [data-action=close-pw]') && /ログイン中のID：alice/.test(d.querySelector('#pw-dialog').textContent));
   const submit = async (cur, nx, cf) => { d.querySelector('#pwc-cur').value = cur; d.querySelector('#pwc-new').value = nx; d.querySelector('#pwc-cf').value = cf; d.querySelector('#pw-form').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true })); await wait(250); };
   const posts = () => calls.filter(c => c.m === 'POST' && c.body && c.body.action === 'change_password').length;
   await submit('', 'new-password-77', 'new-password-77'); const e1 = d.querySelector('#pwc-msg').textContent;
@@ -86,7 +88,12 @@ const withData = (name) => ({ [KEY]: JSON.stringify({ user: null, currentStoreId
   await submit('wrong-password-1', 'new-password-77', 'new-password-77');
   rec('パスワード変更：サーバーの拒否（現在のパスワードが違う）は、そのまま、表示', posts() === 1 && /現在のパスワードが、違います/.test(d.querySelector('#pwc-msg').textContent) && d.querySelector('#pwc-msg').className === 'error');
   await submit('old-password-1', 'new-password-77', 'new-password-77');
-  rec('パスワード変更：成功すると、欄を空にして、「変更しました」。ほかの端末が、ログアウトされる旨を、案内', posts() === 2 && /変更しました/.test(d.querySelector('#pwc-msg').textContent) && d.querySelector('#pwc-cur').value === '' && d.querySelector('#pwc-new').value === '' && /ほかの端末/.test(d.querySelector('#pwc-msg').textContent)); }
+  rec('パスワード変更：成功すると、欄を空にして、「変更しました」。ほかの端末が、ログアウトされる旨を、案内', posts() === 2 && /変更しました/.test(d.querySelector('#pwc-msg').textContent) && d.querySelector('#pwc-cur').value === '' && d.querySelector('#pwc-new').value === '' && /ほかの端末/.test(d.querySelector('#pwc-msg').textContent));
+  await wait(2200);
+  rec('変更に成功すると、少しして、ウィンドウが、閉じる', !d.querySelector('#pw-dialog'));
+  d.querySelector('#view [data-action=open-pw]').click(); await wait(100);
+  d.querySelector('#pw-dialog [data-action=close-pw]').click(); await wait(100);
+  rec('店舗設定の「アカウント」のボタンからも、同じウィンドウが、開く。「閉じる」で、閉じる', !d.querySelector('#pw-dialog')); }
 
 const ok = results.filter(Boolean).length;
 console.log(`\nログイン画面：合格 ${ok}／不合格 ${results.length - ok}`);
