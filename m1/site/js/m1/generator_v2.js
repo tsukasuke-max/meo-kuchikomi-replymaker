@@ -1,7 +1,7 @@
 // M1 返信生成 v2（ローカルの雛形。外部AIではない）。返信方針（意図）に沿って、アプローチの違う3案を作る。
 // 入力：口コミ全文・分析v2・店舗の方針・確定した店舗情報・active の学習項目／事例（DBが返したものだけ）。
 // 守ること：口コミと登録された事実にない事実を書かない／苦情に、称賛・喜びの文を書かない／補償・約束をしない／質問は、事実で答えるか、案内する／苦情・混在では、丁寧な語調に固定する。
-import { splitSentences } from './analysis_v2.js?v=0e5e5af129';
+import { splitSentences } from './analysis_v2.js?v=e2dd63c6f5';
 export const GENERATOR_VERSION = 'stub-gen-0.2';
 
 const hash = (s) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);

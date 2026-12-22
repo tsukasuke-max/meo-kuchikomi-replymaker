@@ -178,7 +178,6 @@
       <section class="auth-hero" aria-label="サービス紹介">
         <div class="brand" style="font-size:22px"><span style="display:contents">${LOGO}</span>口コミ返信メーカー</div>
         <h1>クチコミ返信を、<br>1分で終わらせる。</h1>
-        <p class="auth-concept">静かで、誠実で、迷わない。</p>
         <ul>
           <li>${icon('check')}クチコミを貼ると、返信文を3件自動で作成</li>
           <li>${icon('check')}店舗の紹介文・キーワードを、自然に反映</li>
