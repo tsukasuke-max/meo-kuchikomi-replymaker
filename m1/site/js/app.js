@@ -141,7 +141,7 @@
       <aside class="sidebar">
         <a class="brand" href="#/reply">${LOGO}<span>口コミ返信メーカー</span></a>
         <nav class="nav" aria-label="メインメニュー">${link('reply', 'msg', '返信をつくる')}${link('history', 'clock', '履歴')}${link('settings', 'sliders', '店舗設定')}</nav>
-        <div class="side-foot"><span class="muted small">ログイン中：${esc(state.user ? state.user.id : '')}</span><button type="button" class="btn btn-text" data-action="open-pw" style="min-height:36px;padding:0">パスワードを変更</button><button type="button" class="btn btn-text" data-action="logout" style="min-height:36px;padding:0">ログアウト</button><span class="muted small" id="sync-status" role="status" aria-live="polite">${syncText(window.M1Sync.status())}</span></div>
+        <div class="side-foot"><span class="muted small">ログイン中：${esc(state.user ? state.user.id : '')}</span><button type="button" class="btn btn-outline side-btn" data-action="open-pw">パスワードを変更</button><button type="button" class="btn btn-outline side-btn" data-action="logout">ログアウト</button><span class="muted small" id="sync-status" role="status" aria-live="polite">${syncText(window.M1Sync.status())}</span></div>
       </aside>
       <div class="content">
         <div class="topbar">
