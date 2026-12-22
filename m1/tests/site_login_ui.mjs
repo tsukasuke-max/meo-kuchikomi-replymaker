@@ -28,7 +28,7 @@ const withData = (name) => ({ [KEY]: JSON.stringify({ user: null, currentStoreId
 
 { const { d } = await boot({});
   const img = d.querySelector('.auth-hero .auth-owner img.auth-logo'); const png = fs.readFileSync(new URL('../site/img/ponchan-logo.png', import.meta.url));
-  rec('ログイン画面：左側（説明文の下）に、ぽんちゃ株式会社のロゴ。代替テキストあり・大きさの指定あり（ずれ防止）', !!img && img.getAttribute('alt') === 'ぽんちゃ株式会社' && img.getAttribute('src') === 'img/ponchan-logo.png' && img.getAttribute('width') === '240' && img.getAttribute('height') === '39' && !!d.querySelector('.auth-hero ul + .auth-owner'));
+  rec('ログイン画面：左側（説明文の下）に、「powered by」と、ぽんちゃ株式会社のロゴ。代替テキストあり・大きさの指定あり（ずれ防止）', !!img && img.getAttribute('alt') === 'ぽんちゃ株式会社' && img.getAttribute('src') === 'img/ponchan-logo.png' && img.getAttribute('width') === '130' && img.getAttribute('height') === '21' && !!d.querySelector('.auth-hero ul + .auth-owner') && /powered by/.test(d.querySelector('.auth-owner .auth-powered').textContent) && d.querySelector('.auth-owner .auth-powered').nextElementSibling === img);
   rec('ロゴの画像ファイル：PNG・横720×縦118・50KB未満（透明背景。余白は、切り取り済み）', png.slice(1, 4).toString() === 'PNG' && png.readUInt32BE(16) === 720 && png.readUInt32BE(20) === 118 && png.length < 50000 && png[25] === 6); }
 { const { d, calls } = await boot({ preset: withData('この端末の店A') });
   rec('ログインしていない：ログイン画面（ID・パスワード）。メール・Google・新規登録・「デモ版」は、ない。アプリの画面（左のメニュー・店舗）は、出ない', !!d.querySelector('#login-id') && !!d.querySelector('#pw') && !d.querySelector('#email') && !/Google|新規登録|デモ版/.test(d.body.textContent) && !d.querySelector('.sidebar') && !/この端末の店A/.test(d.body.textContent));
