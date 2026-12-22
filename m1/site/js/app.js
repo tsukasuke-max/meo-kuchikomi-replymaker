@@ -451,13 +451,21 @@
     const rows = tr.map((t) => { const left = Math.max(0, Math.ceil((t.trashedAt + TRASH_DAYS * DAY_MS - now) / DAY_MS)); const d = new Date(t.trashedAt); return `<li><div><strong class="small">${esc(t.name || '（店舗名未入力）')}</strong><br><span class="muted small">${d.getMonth() + 1}月${d.getDate()}日に削除／あと${left}日で、完全に消えます</span></div><div class="row" style="gap:8px"><button type="button" class="btn btn-secondary" data-action="restore-store" data-id="${esc(t.id)}">元に戻す</button><button type="button" class="btn btn-text" data-action="purge-store" data-id="${esc(t.id)}" style="color:var(--danger)">完全に削除</button></div></li>`; }).join('');
     return `<section class="card stack" aria-labelledby="trash-h"><h2 id="trash-h">削除した店舗</h2>${tr.length ? `<p class="muted small">削除から${TRASH_DAYS}日間は、ここに残り、元に戻せます。</p><ul class="trash-list">${rows}</ul>` : '<p class="muted small">削除した店舗は、ありません。</p>'}</section>`;
   }
+  const INTRO_MAX = 1500;
+  const introCount = (t) => { const n = [...String(t || '')].length; return `${n}／${INTRO_MAX}字（AIが、参考にするのは、${INTRO_MAX}字まで）`; };
+  function fitIntro() {   // 書いた内容が、すべて見える高さに、自動で、広げる（スクロールしなくて済む）
+    const t = $('#f-intro'); if (!t) return;
+    t.style.height = 'auto'; if (t.scrollHeight > 0) t.style.height = (t.scrollHeight + 2) + 'px';
+    const c = $('#intro-count'); if (c) c.textContent = introCount(t.value);
+  }
+  window.addEventListener('resize', fitIntro);
   function storeForm() {
     const s = state.stores.find((x) => x.id === ui.sel);
     $('#store-form-wrap').innerHTML = `
     <section class="card stack" aria-labelledby="sf-h">
       <div class="row row-between"><h2 id="sf-h">${esc(s.name || '新しい店舗')} の設定</h2><span class="small" style="color:var(--brand);font-weight:700" id="saved" aria-live="polite"></span></div>
       <div class="field"><label for="f-name">店舗名</label><input class="input" id="f-name" data-f="name" value="${esc(s.name)}" placeholder="例）駅前ビストロ" autocomplete="off"></div>
-      <div class="field"><label for="f-intro">紹介文（お店の特徴・強み）</label><textarea class="textarea" id="f-intro" data-f="intro" rows="4" style="min-height:100px" placeholder="お店の特徴や大切にしていることを書いてください" aria-describedby="intro-h">${esc(s.intro)}</textarea><p class="help" id="intro-h">返信をつくるとき、AIが参考にします。お客様が触れた話題とつながる語を選んで使います（文は、そのまま写しません）。事実だけを、書いてください。</p></div>
+      <div class="field"><label for="f-intro">紹介文（お店の特徴・強み）</label><textarea class="textarea intro-area" id="f-intro" data-f="intro" rows="10" maxlength="1500" placeholder="お店の特徴や大切にしていることを書いてください" aria-describedby="intro-h intro-count">${esc(s.intro)}</textarea><p class="help" id="intro-count" aria-live="polite">${introCount(s.intro)}</p><p class="help" id="intro-h">返信をつくるとき、AIが参考にします。お客様が触れた話題とつながる語を選んで使います（文は、そのまま写しません）。事実だけを、書いてください。</p></div>
       ${kwBlock('area', '地域キーワード', '例）渋谷、渋谷駅、道玄坂', '地域を表す言葉（複数）。')}
       ${kwBlock('meo', 'MEOキーワード', '例）寿司、ランチ、個室', '検索されたい言葉（複数）。')}
       <p class="help">キーワードは、返信の結びなどに、<strong>自然に入れます</strong>（苦情・お詫びの返信では、最後に、控えめに）。口コミにない事実（受賞・人気など）は、足しません。</p>
@@ -474,7 +482,7 @@
       <div class="row" style="gap:8px"><button type="button" class="btn btn-secondary" data-action="logout">ログアウト</button></div>
       <div class="row"><button type="button" class="btn btn-outline" data-action="open-pw">パスワードを変更する</button></div>
     </section>`;
-    kwList();
+    kwList(); fitIntro(); setTimeout(fitIntro, 80);   // 描画の後（フォントの読み込み後も）、もう一度
   }
   const KW_KINDS = { area: { key: 'kwArea', max: 20 }, meo: { key: 'kwMeo', max: 20 } };
   function kwBlock(kind, label, ph, help) {
@@ -588,7 +596,7 @@
     if (t.id === 'review') { ui.draft.review = t.value; if (t.value.trim()) { t.setAttribute('aria-invalid', 'false'); $('#review-err').hidden = true; } }
     else if (t.id === 'hq') { ui.hf.q = t.value; historyRows(); }
     else if (t.dataset && t.dataset.f) {
-      const s = state.stores.find((x) => x.id === ui.sel); s[t.dataset.f] = t.value;
+      const s = state.stores.find((x) => x.id === ui.sel); s[t.dataset.f] = t.value; if (t.id === 'f-intro') fitIntro();
       clearTimeout(t._tm); t._tm = setTimeout(() => { saved(); if (t.dataset.f !== 'sign' && t.dataset.f !== 'intro') storeTabs(); refreshSwitcher(); }, 400);
     }
   });

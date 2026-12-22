@@ -255,3 +255,6 @@ main:focus, h1:focus, h1:focus-visible { outline: none; box-shadow: none; }
 
 /* 店舗設定の「アカウント」：パソコンは、左下に、同じボタンがあるので、出さない。スマホ（左の欄がない）だけ、出す */
 @media (min-width: 1024px) { .account-card { display: none; } }
+
+/* 紹介文：書いた内容が、すべて見える高さに（自動で広がる。750字でも1500字でも、スクロール不要）。手で、縦に、広げることもできる */
+.intro-area { min-height: 15em; overflow-y: hidden; resize: vertical; }

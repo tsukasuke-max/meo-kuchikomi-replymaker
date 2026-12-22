@@ -57,6 +57,10 @@ rec('エラー：分かりやすい文言が、通知される（「失敗しま
   rec('MEOキーワード：別の欄に、追加される（地域キーワードと、混ざらない）。重複は、増えない', JSON.stringify(chips('meo')) === '["ランチ","ディナー","寿司"]' && !chips('area').includes('寿司'), JSON.stringify([chips('area'), chips('meo')]));
   d2.querySelector('#kw-list-meo [data-action=del-kw]').click(); await wait(200);
   rec('キーワードを、削除できる（欄ごと）', chips('meo').length === 2 && chips('area').length === 4);
+  { const t = d2.querySelector('#f-intro'), c = d2.querySelector('#intro-count');
+    rec('紹介文の欄：書いた内容が、すべて見える高さに、自動で、広がる作り（intro-area）。文字数の表示（N／1500字）がある。最大1500字', !!t && t.classList.contains('intro-area') && t.getAttribute('maxlength') === '1500' && /\d+／1500字/.test(c.textContent));
+    t.value = 'あ'.repeat(750); t.dispatchEvent(new w2.Event('input', { bubbles: true })); await wait(50);
+    rec('紹介文を入力すると、文字数の表示が、すぐ、変わる（750字→「750／1500字」）', /^750／1500字/.test(d2.querySelector('#intro-count').textContent)); }
   const saved = JSON.parse(w2.localStorage.getItem('meo-reply-maker.v1')).stores[0];
   rec('保存される形式：kwArea・kwMeo。旧い項目（area・kw・len）は、残らない', Array.isArray(saved.kwArea) && Array.isArray(saved.kwMeo) && !('area' in saved) && !('kw' in saved) && !('len' in saved), JSON.stringify(Object.keys(saved)));
   w2.location.hash = '#/reply'; w2.dispatchEvent(new w2.HashChangeEvent('hashchange')); await wait(700);
