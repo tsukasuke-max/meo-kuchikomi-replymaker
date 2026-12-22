@@ -105,4 +105,7 @@ try {
 $new = ['rev' => $rev + 1, 'updated_at' => date('c'), 'state' => $req->state];
 $json = json_encode($new, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 ftruncate($fp, 0); rewind($fp); fwrite($fp, $json); fflush($fp); flock($fp, LOCK_UN); fclose($fp);
+try {   // 操作ログ：誰が（ログイン中の本人）・どの店舗に・何をしたか（内容は、記録しない）
+    foreach (m1_ops_diff($state, $req->state) as $e) m1_ops_log($auth['user'], $e[0], ['store' => $e[1], 'store_id' => $e[2], 'detail' => $e[3], 'n' => $e[4] ?? 0]);
+} catch (Throwable $e) { /* 記録の失敗で、保存を、止めない */ }
 echo json_encode(['rev' => $rev + 1], JSON_UNESCAPED_UNICODE);

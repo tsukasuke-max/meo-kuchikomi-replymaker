@@ -2,21 +2,22 @@
 //   AIの呼び出しは、サーバーの中継（api/gemini.php）を通す（APIキーは、ブラウザに、出ない。AIへの指示・形・モデルは、サーバー側で、固定）。
 //   M1のモジュールは、js/m1/ に、そのまま、コピーしたもの（scripts/build_site.mjs で、生成。サーバー（Xserver）が、.mjs を、500にするため、拡張子は .js）。
 //   守ること：重大案件・事実確認の語（DBの規則と同じ）を含む口コミは、AIを呼ばず、保留（返信案を作らない）。AIが重大・事実確認と判断したときも、保留。品質検査に通らないときは、1回、作り直し、それでも通らなければ、人の対応。
-import { analyzeReviewV2 } from './m1/analysis_v2.js?v=e2dd63c6f5';
-import { createGeminiClient } from './m1/ai/gemini_client.js?v=e2dd63c6f5';
-import { createGeminiProvider } from './m1/ai/providers.js?v=e2dd63c6f5';
-import { runReplyPipeline } from './m1/ai/pipeline.js?v=e2dd63c6f5';
-import { createUsageRecorder } from './m1/ai/usage.js?v=e2dd63c6f5';
-import { SEVERE_RULES } from './m1/rules_data.js?v=e2dd63c6f5';
-import { MODELS, SYSTEM_TEXTS } from './m1/models.js?v=e2dd63c6f5';
+import { analyzeReviewV2 } from './m1/analysis_v2.js?v=d14c2b6e94';
+import { createGeminiClient } from './m1/ai/gemini_client.js?v=d14c2b6e94';
+import { createGeminiProvider } from './m1/ai/providers.js?v=d14c2b6e94';
+import { runReplyPipeline } from './m1/ai/pipeline.js?v=d14c2b6e94';
+import { createUsageRecorder } from './m1/ai/usage.js?v=d14c2b6e94';
+import { SEVERE_RULES } from './m1/rules_data.js?v=d14c2b6e94';
+import { MODELS, SYSTEM_TEXTS } from './m1/models.js?v=d14c2b6e94';
 
 const API = 'api/gemini.php';
 const taskOf = (system) => Object.keys(SYSTEM_TEXTS).find(t => SYSTEM_TEXTS[t] === system) || null;
 // Geminiへの要求を、中継の形（task＋input）に、置き換える。指示・形・モデルは、ここでは、送らない
+let CURRENT_STORE = null;   // いま、返信をつくっている店舗（操作ログ用。店舗の識別子と店名だけ）
 async function proxyFetch(_url, init) {
   const b = JSON.parse(init.body); const task = taskOf(b.system_instruction);
   if (!task) throw new Error('未知の処理です');
-  return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ task, input: b.input }), signal: init.signal, credentials: 'same-origin' });
+  return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ task, input: b.input, store: CURRENT_STORE }), signal: init.signal, credentials: 'same-origin' });
 }
 const mkClient = (task) => createGeminiClient({ apiKey: 'proxy', model: MODELS[task], baseUrl: 'http://proxy.invalid', timeoutMs: 60000, maxRetries: 1, fetchImpl: proxyFetch });
 const provider = createGeminiProvider({ clients: { analyze: mkClient('analyze'), plan: mkClient('plan'), generate: mkClient('generate') } });
@@ -50,6 +51,7 @@ export function ruleHold(body) {
 const MSG = { timeout: 'AIの応答が、時間内に返りませんでした。もう一度、お試しください', network: 'AIに、接続できませんでした。通信の状態を、確認して、もう一度、お試しください', bad_response: '応答が、正しく読めませんでした（認証の期限切れの可能性があります。ページを、再読み込みしてください）', invalid_output: 'AIの出力が、指定の形式になりませんでした。もう一度、お試しください', config: 'サーバーの設定が、不足しています。管理者に、連絡してください' };
 
 window.generateReplies = async function ({ store, review, rating, mood, maxLen, useKw }) {
+  CURRENT_STORE = store && (store.id || store.name) ? { id: String(store.id || ''), name: String(store.name || '') } : null;
   const body = String(review || '').trim();
   const hold = ruleHold(body);
   if (hold) throw new HoldError({ ...hold, by: 'rule' });

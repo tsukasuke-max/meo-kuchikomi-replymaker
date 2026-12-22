@@ -150,3 +150,52 @@ function m1_check_origin(): void {
         }
     }
 }
+
+// ---- 操作ログ（_data/ops.log）：誰が・いつ・どの店舗で、何をしたか。内容（口コミ・返信・紹介文の本文）は、記録しない ----
+//   1行＝1つの操作（JSON）。期間（ops_log_days。既定180日）を過ぎた行は、ときどき、自動で消す。
+function m1_clean_text(string $s, int $max = 100): string {
+    $s = preg_replace('/[\x00-\x1F\x7F]+/u', ' ', $s) ?? '';
+    $s = trim($s);
+    return mb_substr($s, 0, $max);
+}
+function m1_ops_log(string $user, string $op, array $f = []): void {
+    $row = ['t' => date('c'), 'user' => m1_clean_text($user, 60), 'op' => $op];
+    foreach (['store', 'store_id'] as $k) if (isset($f[$k]) && $f[$k] !== '') $row[$k] = m1_clean_text((string)$f[$k], $k === 'store' ? 100 : 40);
+    if (!empty($f['detail'])) $row['detail'] = is_array($f['detail']) ? array_map(fn($x) => m1_clean_text((string)$x, 40), array_slice($f['detail'], 0, 10)) : m1_clean_text((string)$f['detail'], 60);
+    if (!empty($f['n'])) $row['n'] = (int)$f['n'];
+    if (!empty($f['retry'])) $row['retry'] = true;
+    @file_put_contents(m1_data_dir() . '/ops.log', json_encode($row, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n", FILE_APPEND | LOCK_EX);
+    if (random_int(1, max(1, (int)(m1_cfg()["ops_prune_every"] ?? 100))) === 1) m1_ops_prune();   // ときどき、期限を過ぎた行を、消す（試験では、毎回）
+}
+function m1_ops_prune(): void {
+    $days = max(7, (int)(m1_cfg()['ops_log_days'] ?? 180));
+    $f = m1_data_dir() . '/ops.log'; $fp = @fopen($f, 'c+'); if (!$fp) return;
+    flock($fp, LOCK_EX);
+    $cut = date('c', time() - $days * 86400);   // 日本時間の ISO 8601。文字の順が、時刻の順
+    $keep = [];
+    foreach (explode("\n", (string)stream_get_contents($fp)) as $l) { if ($l === '') continue; $j = json_decode($l, true); if (is_array($j) && isset($j['t']) && strcmp((string)$j['t'], $cut) >= 0) $keep[] = $l; }
+    ftruncate($fp, 0); rewind($fp); fwrite($fp, $keep ? implode("\n", $keep) . "\n" : ''); fflush($fp); flock($fp, LOCK_UN); fclose($fp);
+}
+// 保存の前後の違いから、店舗・履歴の操作を、取り出す（内容は、見ない。変わった項目の名前だけ）
+function m1_ops_diff($old, $new): array {
+    $idx = function ($o): array { $m = []; if (is_object($o) && is_array($o->stores ?? null)) foreach ($o->stores as $s) if (is_object($s) && isset($s->id) && is_scalar($s->id)) $m[(string)$s->id] = $s; return $m; };
+    $os = $idx($old); $ns = $idx($new); $ev = [];
+    $nm = fn($s) => is_object($s) && isset($s->name) && is_string($s->name) ? $s->name : '';
+    foreach ($ns as $id => $s) {
+        if (!isset($os[$id])) { $ev[] = ['store_add', $nm($s), $id, []]; continue; }
+        $o = $os[$id]; $oT = !empty($o->trashedAt); $nT = !empty($s->trashedAt);
+        if (!$oT && $nT) $ev[] = ['store_trash', $nm($s), $id, []];
+        elseif ($oT && !$nT) $ev[] = ['store_restore', $nm($s), $id, []];
+        $ch = []; foreach (['name', 'intro', 'kwArea', 'kwMeo', 'sign', 'mood'] as $k) if (json_encode($o->$k ?? null) !== json_encode($s->$k ?? null)) $ch[] = $k;
+        if ($ch) $ev[] = ['store_change', $nm($s), $id, $ch];
+    }
+    foreach ($os as $id => $s) if (!isset($ns[$id])) $ev[] = ['store_purge', $nm($s), $id, []];
+    // 履歴：追加＝返信のコピー。削除＝削除の記録（histDeleted）に、新しく入ったもの（上限での、自動の整理は、含めない）
+    $hid = function ($o): array { $m = []; if (is_object($o) && is_array($o->history ?? null)) foreach ($o->history as $h) if (is_object($h) && isset($h->id) && is_scalar($h->id)) $m[(string)$h->id] = $h; return $m; };
+    $oh = $hid($old); $nh = $hid($new);
+    foreach ($nh as $id => $h) if (!isset($oh[$id])) { $sid = (string)($h->storeId ?? ''); $ev[] = ['reply_copy', isset($ns[$sid]) ? $nm($ns[$sid]) : '', $sid, []]; }
+    $od = is_object($old) && is_object($old->histDeleted ?? null) ? (array)$old->histDeleted : []; $nd = is_object($new) && is_object($new->histDeleted ?? null) ? (array)$new->histDeleted : [];
+    $del = 0; foreach ($nd as $id => $ts) if (!isset($od[$id])) $del++;
+    if ($del > 0) $ev[] = ['history_delete', '', '', [], $del];
+    return $ev;
+}

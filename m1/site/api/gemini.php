@@ -54,6 +54,8 @@ if (!is_array($req) || !isset($spec->tasks)) fail(400, 'bad_request', 'リクエ
 $task = $req['task'] ?? '';
 if (!is_string($task) || !isset($spec->tasks->$task)) fail(400, 'bad_request', '処理の種類が、不正です');
 $input = $req['input'] ?? '';
+$storeMeta = is_array($req['store'] ?? null) ? $req['store'] : [];   // 操作ログ用：どの店舗の返信か（画面が、送る。本文は、含まない）
+$storeName = m1_clean_text((string)($storeMeta['name'] ?? ''), 100); $storeId = m1_clean_text((string)($storeMeta['id'] ?? ''), 40);
 if (!is_string($input) || $input === '' || charlen($input) > $MAX_INPUT) fail(400, 'bad_request', '入力が、空か、長すぎます');
 $t = $spec->tasks->$task;
 
@@ -102,6 +104,8 @@ $resp = str_replace($apiKey, '[key]', (string)$resp);   // 万一、応答に、
 // 利用の記録（本文は、残さない）
 $u = json_decode($resp, true)['usage'] ?? [];
 @file_put_contents($dataDir . '/usage-' . date('Ym') . '.log', date('c') . "\t" . $user . "\t" . $task . "\t" . $status . "\t" . (int)($u['total_input_tokens'] ?? 0) . "\t" . (int)($u['total_output_tokens'] ?? 0) . "\n", FILE_APPEND | LOCK_EX);
+// 操作ログ：返信の作成（生成が、成功したとき）。誰が・どの店舗の返信を、作ったか。作り直し（品質検査で、やり直し）は、印を付ける
+if ($task === 'generate' && $status >= 200 && $status < 300) m1_ops_log($user, 'reply_generate', ['store' => $storeName, 'store_id' => $storeId, 'retry' => strpos($input, 'previous_rejected_reasons') !== false]);
 
 http_response_code($status >= 200 && $status < 600 ? $status : 502);
 echo $resp;

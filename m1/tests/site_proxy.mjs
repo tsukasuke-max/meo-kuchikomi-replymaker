@@ -85,6 +85,8 @@ try {
   const r1 = await gen('ランチのパスタがとても美味しかったです。スタッフの方も親切でした。');
   rec('通し：分析→方針→生成→品質検査を通り、3案（A・B・C）が、返る。Geminiは、3回（分析・方針・生成）', Array.isArray(r1) && r1.length === 3 && r1.map(x => x.tag).join('') === 'ABC' && r1.every(x => x.text && x.title) && seen.length === 3, JSON.stringify([r1.length, seen.length]));
   rec('3回の呼び出しに、APIキーは、ブラウザから、送られていない（中継が、付ける）。ブラウザの要求に、指示・モデルは、含まれない', seen.every(s => s.key === KEY));
+  { const lf = path.join(T, 'api', '_data', 'ops.log'); const rows = fs.existsSync(lf) ? fs.readFileSync(lf, 'utf8').trim().split('\n').map(l => JSON.parse(l)) : [];
+    rec('画面から返信をつくると、操作ログに、「誰が・どの店舗の返信を作ったか」が、1行、残る（分析・方針は、数えない）。口コミ・返信の本文は、残らない', rows.filter(x => x.op === 'reply_generate').length === 1 && rows[0].user === 'tester' && rows[0].store === '架空カフェ' && !JSON.stringify(rows).includes('パスタ'), JSON.stringify(rows)); }
   seen.length = 0;
   const hold = await gen('食べた後にお腹を壊しました。衛生面が心配です。').then(() => null, e => e);
   rec('重大な語（DBと同じ規則）：AIを呼ばず、保留（HoldError）。Geminiは、呼ばれない', hold && hold.held && hold.held.by === 'rule' && seen.length === 0, JSON.stringify(hold && hold.held));
