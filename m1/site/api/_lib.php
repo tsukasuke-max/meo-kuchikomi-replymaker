@@ -165,6 +165,7 @@ function m1_ops_log(string $user, string $op, array $f = []): void {
     if (!empty($f['n'])) $row['n'] = (int)$f['n'];
     if (!empty($f['retry'])) $row['retry'] = true;
     if (!empty($f['ex'])) $row['examples'] = (int)$f['ex'];
+    if (!empty($f['pct'])) $row['pct'] = max(0, min(100, (int)$f['pct']));
     @file_put_contents(m1_data_dir() . '/ops.log', json_encode($row, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n", FILE_APPEND | LOCK_EX);
     if (random_int(1, max(1, (int)(m1_cfg()["ops_prune_every"] ?? 100))) === 1) m1_ops_prune();   // ときどき、期限を過ぎた行を、消す（試験では、毎回）
 }
@@ -194,7 +195,12 @@ function m1_ops_diff($old, $new): array {
     // 履歴：追加＝返信のコピー。削除＝削除の記録（histDeleted）に、新しく入ったもの（上限での、自動の整理は、含めない）
     $hid = function ($o): array { $m = []; if (is_object($o) && is_array($o->history ?? null)) foreach ($o->history as $h) if (is_object($h) && isset($h->id) && is_scalar($h->id)) $m[(string)$h->id] = $h; return $m; };
     $oh = $hid($old); $nh = $hid($new);
-    foreach ($nh as $id => $h) if (!isset($oh[$id])) { $sid = (string)($h->storeId ?? ''); $ev[] = ['reply_copy', isset($ns[$sid]) ? $nm($ns[$sid]) : '', $sid, []]; }
+    foreach ($nh as $id => $h) if (!isset($oh[$id])) {   // 返信のコピー：直したか・選んだ案（A〜C）・おすすめか・つくり直した回数・変更の割合（本文は、見ない）
+        $sid = (string)($h->storeId ?? ''); $d = [!empty($h->edited) ? 'edited' : 'asis']; $c = (string)($h->cand ?? '');
+        if (preg_match('/^[ABC]$/', $c)) $d[] = 'cand:' . $c; if (!empty($h->rec)) $d[] = 'rec';
+        $rg = max(0, min(20, (int)($h->regen ?? 0))); if ($rg > 0) $d[] = 'regen:' . $rg;
+        $ev[] = ['reply_copy', isset($ns[$sid]) ? $nm($ns[$sid]) : '', $sid, $d, 0, !empty($h->edited) ? max(0, min(100, (int)($h->editPct ?? 0))) : 0];
+    }
     $od = is_object($old) && is_object($old->histDeleted ?? null) ? (array)$old->histDeleted : []; $nd = is_object($new) && is_object($new->histDeleted ?? null) ? (array)$new->histDeleted : [];
     $del = 0; foreach ($nd as $id => $ts) if (!isset($od[$id])) $del++;
     if ($del > 0) $ev[] = ['history_delete', '', '', [], $del];

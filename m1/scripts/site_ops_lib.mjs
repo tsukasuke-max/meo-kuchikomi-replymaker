@@ -9,7 +9,13 @@ export function labelOf(e) {
     case 'reply_generate': return '返信を作成' + (e.retry ? '（作り直し）' : '') + (e.examples ? `（お手本・履歴${e.examples}件を参考）` : '');
     case 'example_add': return 'お手本を登録';
     case 'example_remove': return `お手本を外す（${e.n || 1}件）`;
-    case 'reply_copy': return '返信をコピー（履歴に保存）';
+    case 'reply_copy': {
+      const d = Array.isArray(e.detail) ? e.detail : []; if (!d.length) return '返信をコピー（履歴に保存）';   // 旧い記録（直したかの記録が、ない）
+      const parts = [d.includes('edited') ? `編集あり${e.pct ? e.pct + '%' : ''}` : 'そのまま'];
+      const c = d.find((x) => String(x).startsWith('cand:')); if (c) parts.push(String(c).slice(5) + '案' + (d.includes('rec') ? '（おすすめ）' : ''));
+      const rg = d.find((x) => String(x).startsWith('regen:')); if (rg) parts.push('つくり直し' + String(rg).slice(6) + '回');
+      return '返信をコピー（' + parts.join('・') + '）';
+    }
     case 'store_add': return '店舗を追加';
     case 'store_change': return '店舗を変更' + (Array.isArray(e.detail) && e.detail.length ? '（' + e.detail.map(k => FIELD[k] || k).join('・') + '）' : '');
     case 'store_trash': return '店舗を削除（ごみ箱へ）';
@@ -21,7 +27,7 @@ export function labelOf(e) {
 }
 const parseJsonLines = (text) => String(text || '').split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
 export function parseOps(text) {
-  return parseJsonLines(text).filter(j => j.t && j.op).map(j => ({ kind: 'ops', t: String(j.t), user: j.user || '', op: j.op, store: j.store || '', store_id: j.store_id || '', detail: j.detail, n: j.n, retry: !!j.retry, examples: j.examples }));
+  return parseJsonLines(text).filter(j => j.t && j.op).map(j => ({ kind: 'ops', t: String(j.t), user: j.user || '', op: j.op, store: j.store || '', store_id: j.store_id || '', detail: j.detail, n: j.n, retry: !!j.retry, examples: j.examples, pct: j.pct }));
 }
 export function parseAuth(text) {
   return String(text || '').split('\n').filter(Boolean).map(l => { const [t, ip, user, op] = l.split('\t'); return t && op ? { kind: 'auth', t, ip, user: user || '', op, store: '' } : null; }).filter(Boolean);

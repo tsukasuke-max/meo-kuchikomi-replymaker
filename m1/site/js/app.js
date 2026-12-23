@@ -74,6 +74,27 @@
     delete t.trashedAt; ui.sel = t.id; save(); render(false); toast('店舗を、元に戻しました。');
   }
   /* ---------- お手本（返信をつくるとき、AIに、書き方の参考として、見せる。店舗ごとに20件まで） ---------- */
+  /* ---------- 直した文の比較（AIの元の案 ↔ 直した文）。文字ごとの、差分（最長共通部分列） ---------- */
+  function diffSegments(a, b) {   // 戻り値：{ segs: [['=' | '-' | '+', 文字列]...], lcs } ／ 長すぎるとき（約4,000字×1,000字を超える）は null
+    const A = [...String(a || '')], B = [...String(b || '')]; const n = A.length, m = B.length;
+    if (n * m > 4000000) return null;
+    const W = m + 1; const L = new Uint16Array((n + 1) * W);
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i * W + j] = A[i] === B[j] ? L[(i + 1) * W + j + 1] + 1 : Math.max(L[(i + 1) * W + j], L[i * W + j + 1]);
+    const segs = []; const push = (t, c) => { const last = segs[segs.length - 1]; if (last && last[0] === t) last[1] += c; else segs.push([t, c]); };
+    let i = 0, j = 0;
+    while (i < n && j < m) { if (A[i] === B[j]) { push('=', A[i]); i++; j++; } else if (L[(i + 1) * W + j] >= L[i * W + j + 1]) { push('-', A[i]); i++; } else { push('+', B[j]); j++; } }
+    while (i < n) push('-', A[i++]); while (j < m) push('+', B[j++]);
+    return { segs, lcs: L[0] };
+  }
+  function editPercent(a, b) { const mx = Math.max([...String(a || '')].length, [...String(b || '')].length); if (!mx) return 0; const d = diffSegments(a, b); return d ? Math.round(100 * (1 - d.lcs / mx)) : 100; }
+  window.M1Diff = { diffSegments, editPercent };
+  function diffBoxHtml(h) {
+    const d = diffSegments(h.orig, h.reply);
+    const left = d ? d.segs.filter((s) => s[0] !== '+').map((s) => (s[0] === '-' ? `<del>${esc(s[1])}</del>` : esc(s[1]))).join('') : esc(h.orig);
+    const right = d ? d.segs.filter((s) => s[0] !== '-').map((s) => (s[0] === '+' ? `<ins>${esc(s[1])}</ins>` : esc(s[1]))).join('') : esc(h.reply);
+    const meta = [h.cand ? `${esc(h.cand)}案${h.rec ? '（おすすめ）' : ''}を選択` : '', h.editPct != null ? `変更 約${Number(h.editPct) || 0}%` : '', h.regen ? `つくり直し ${Number(h.regen) || 0}回` : ''].filter(Boolean).join(' ／ ');
+    return `<div class="diff-box" hidden><p class="muted small">${meta}</p><div class="diff-cols"><div><strong class="small">AIの元の案</strong><p class="reply-text">${left}</p></div><div><strong class="small">直した文（コピーした返信）</strong><p class="reply-text">${right}</p></div></div></div>`;
+  }
   const EX_MAX = 20;
   const clip = (t, n) => { const a = [...String(t || '').replace(/\s+/g, ' ')]; return a.length > n ? a.slice(0, n).join('') + '…' : a.join(''); };
   const examplesOf = (storeId) => state.examples.filter((e) => e.storeId === storeId).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
@@ -380,7 +401,7 @@
       const store = curStore();
       const res = await window.generateReplies({ store, examples: examplesOf(store.id), history: historyRefs(store), review: d.review, rating: d.rating, mood: MOODS[d.mood].id, maxLen: MAX_REPLY_LEN, useKw: d.useKw });
       ui.results = res; ui.status = 'done'; ui.factCheck = res.factCheck || null;
-      ui.resultMeta = { refs: res.refs || null, mood: d.mood, kwApplied: d.useKw && !!(store.kwArea[0] || store.kwMeo[0]), rating: d.rating, review: d.review, storeId: store.id };
+      ui.resultMeta = { regen: ui.regen || 0, refs: res.refs || null, mood: d.mood, kwApplied: d.useKw && !!(store.kwArea[0] || store.kwMeo[0]), rating: d.rating, review: d.review, storeId: store.id };
     } catch (e) {
       if (e && e.held) { ui.status = 'held'; ui.hold = e.held; }
       else { ui.status = 'idle'; if (!(e && e.userMessage)) console.error('返信の作成で、予期しないエラー：', e); toast((e && e.userMessage) || ('返信案を作成できませんでした（原因：' + String((e && (e.name + '：' + e.message)) || '不明').slice(0, 140) + '）。もう一度お試しください。')); }
@@ -400,7 +421,8 @@
     }
     const m = ui.resultMeta;
     if (!state.history.some((h) => h.reply === text && h.review === m.review)) {
-      state.history.unshift({ id: uid(), storeId: m.storeId, date: new Date().toISOString(), rating: m.rating, review: m.review, reply: text, mood: m.mood });
+      const r0 = ui.results[i] || {}; const orig = String(r0.text || ''); const edited = !!orig && text.trim() !== orig.trim();   // 直したか（AIの元の案と、コピーした文が、違うか）
+      state.history.unshift({ id: uid(), storeId: m.storeId, date: new Date().toISOString(), rating: m.rating, review: m.review, reply: text, mood: m.mood, cand: r0.tag || null, rec: !!r0.recommended, regen: m.regen || 0, ...(edited ? { edited: true, orig: orig.slice(0, 1000), editPct: editPercent(orig, text) } : {}) });
       state.history = state.history.slice(0, 200); save();
     }
     $$('[data-action="copy"]').forEach((b) => { b.classList.remove('is-done'); $('span', b).textContent = 'この返信をコピー'; });
@@ -443,9 +465,10 @@
     $('#hcount').textContent = `${rows.length}件`;
     $('#hlist').innerHTML = rows.length ? rows.map((h) => `
       <article class="item" data-id="${esc(h.id)}">
-        <div class="meta"><span class="stars-n"><svg viewBox="0 0 24 24" aria-hidden="true">${IC.star}</svg>星${h.rating}</span><span>${esc(storeName(h.storeId))}</span><span>${fmtDate(h.date)}</span><span class="tag tag-soft">${MOODS[h.mood].label}</span></div>
+        <div class="meta"><span class="stars-n"><svg viewBox="0 0 24 24" aria-hidden="true">${IC.star}</svg>星${h.rating}</span><span>${esc(storeName(h.storeId))}</span><span>${fmtDate(h.date)}</span><span class="tag tag-soft">${MOODS[h.mood].label}</span>${h.edited && h.orig ? '<button type="button" class="tag tag-soft tag-btn" data-action="hdiff" aria-expanded="false">編集あり</button>' : ''}</div>
         <p class="muted small" style="overflow-wrap:anywhere">クチコミ：${esc(h.review)}</p>
         <p class="reply-text">${esc(h.reply)}</p>
+        ${h.edited && h.orig ? diffBoxHtml(h) : ''}
         <div class="row" style="gap:8px">
           <button type="button" class="btn btn-primary" data-action="hcopy" data-id="${esc(h.id)}">${icon('copy')}<span>返信をコピー</span></button>
           <button type="button" class="btn btn-secondary" data-action="hredo" data-id="${esc(h.id)}">この内容でつくり直す</button>
@@ -608,7 +631,8 @@
         break;
       case 'rate': { d.rating = +t.dataset.n; syncForm(); const re = $('#rating-err'); if (re) re.hidden = true; break; }
       case 'mood': d.mood = +t.dataset.i; syncForm(); break;
-      case 'regen': runGenerate(); break;
+      case 'regen': ui.regen = (ui.regen || 0) + 1; runGenerate(); break;   // つくり直した回数（コピーしたときに、履歴に残す）
+      case 'hdiff': { const art = t.closest('article'); const box = art && $('.diff-box', art); if (box) { box.hidden = !box.hidden; t.setAttribute('aria-expanded', String(!box.hidden)); } break; }
       case 'copy': copyReply(+t.dataset.i, t); break;
       case 'edit': toggleEdit(+t.dataset.i, t); break;
       case 'hstars': ui.hf.stars = t.dataset.v; $$('[data-action="hstars"]').forEach((b) => b.setAttribute('aria-pressed', String(b === t))); historyRows(); break;
@@ -651,7 +675,7 @@
   document.addEventListener('submit', (e) => {
     if (e.target.id === 'login-form') { e.preventDefault(); submitLogin(); }
     if (e.target.id === 'pw-form') { e.preventDefault(); submitPwChange(); }
-    if (e.target.id === 'reply-form') { e.preventDefault(); runGenerate(); }
+    if (e.target.id === 'reply-form') { e.preventDefault(); ui.regen = 0; runGenerate(); }
   });
 
   document.addEventListener('input', (e) => {

@@ -73,6 +73,22 @@ try {
   rec('変更のない保存（同じ内容）は、記録しない', rows().length === nb);
   rec('記録は、すべて、1行1操作のJSON。時刻は日本時間。パスワード・本文・接続元は、含まない', rows().every(x => x.t && x.user && x.op) && !/SECRET|password|"ip"/i.test(fs.readFileSync(LOG, 'utf8')));
 
+  // ---- 返信のコピー：直したか・選んだ案・つくり直し・変更の割合（本文は、記録しない）----
+  { const bs = ST([S('s1', '店1', { updatedAt: 10 })]); fs.rmSync(LOG, { force: true });
+    await put('opsA', bs);
+    const H1 = { id: 'k1', storeId: 's1', date: '2026-12-22T00:00:00Z', rating: 5, review: 'SECRET-R1', reply: 'SECRET-P1', mood: 0, cand: 'A', rec: true, regen: 0 };
+    await put('opsA', { ...bs, history: [H1] });
+    let r = rows(); rec('返信のコピー（そのまま）：そのまま・選んだ案A・おすすめ、を記録', r.at(-1).op === 'reply_copy' && JSON.stringify(r.at(-1).detail) === '["asis","cand:A","rec"]' && !('pct' in r.at(-1)), JSON.stringify(r.at(-1)));
+    const H2 = { id: 'k2', storeId: 's1', date: '2026-12-22T00:01:00Z', rating: 5, review: 'SECRET-R2', reply: 'SECRET-P2', mood: 0, cand: 'B', rec: false, regen: 2, edited: true, orig: 'SECRET-ORIG', editPct: 43 };
+    await put('opsB', { ...bs, history: [H1, H2] });
+    r = rows(); rec('返信のコピー（直した）：編集あり・案B・つくり直し2回・変更の割合43%、を、本人（opsB）の操作として記録。本文・元の案は、記録しない', r.at(-1).user === 'opsB' && JSON.stringify(r.at(-1).detail) === '["edited","cand:B","regen:2"]' && r.at(-1).pct === 43 && !JSON.stringify(r).includes('SECRET'), JSON.stringify(r.at(-1)));
+    const H3 = { id: 'k3', storeId: 's1', date: '2026-12-22T00:02:00Z', rating: 5, review: 'x', reply: 'y', mood: 0, cand: 'Z', regen: 999, edited: true, editPct: 5000 };
+    await put('opsA', { ...bs, history: [H1, H2, H3] });
+    r = rows(); rec('不正な値（案Z・つくり直し999回・変更5000%）は、整える（案は、無視・回数は20まで・割合は100まで）', JSON.stringify(r.at(-1).detail) === '["edited","regen:20"]' && r.at(-1).pct === 100, JSON.stringify(r.at(-1)));
+    const H4 = { id: 'k4', storeId: 's1', date: '2026-12-22T00:03:00Z', rating: 5, review: 'x', reply: 'z', mood: 0 };
+    await put('opsA', { ...bs, history: [H1, H2, H3, H4] });
+    r = rows(); rec('旧い形の履歴（直したかの項目が、ない）：そのまま、として、記録（エラーに、しない）', JSON.stringify(r.at(-1).detail) === '["asis"]'); }
+
   // ---- お手本 ----
   const baseS = ST([S('s1', '店1', { updatedAt: 10 })]); fs.rmSync(LOG, { force: true });
   await put('opsA', baseS); const nA = rows().length;
