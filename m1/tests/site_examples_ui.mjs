@@ -14,7 +14,7 @@ async function boot({ examples = [], history = [], hash = '#/reply' } = {}) {
   w.HTMLDialogElement.prototype.showModal = function () { if (this.id !== 'confirm') { this.setAttribute('open', ''); return; } setTimeout(() => { this.returnValue = 'ok'; this.dispatchEvent(new w.Event('close')); }, 10); };
   w.localStorage.setItem(KEY, JSON.stringify({ user: null, currentStoreId: 's1', stores: [S('s1', '店1', 1), S('s2', '店2', 2)], history, deleted: {}, histDeleted: {}, examples, exDeleted: {} }));
   w.localStorage.setItem('meo-reply-maker.user', 'tester');
-  const calls = []; w.generateReplies = async (a) => { calls.push(a); return [{ tag: 'A', title: '個別', text: '返信A', recommended: true, warn: '' }, { tag: 'B', title: '簡潔', text: '返信B', recommended: false, warn: '' }, { tag: 'C', title: '店舗', text: '返信C', recommended: false, warn: '' }]; };
+  const calls = []; w.generateReplies = async (a) => { calls.push(a); const out = [{ tag: 'A', title: '個別', text: '返信A', recommended: true, warn: '' }, { tag: 'B', title: '簡潔', text: '返信B', recommended: false, warn: '' }, { tag: 'C', title: '店舗', text: '返信C', recommended: false, warn: '' }]; out.refs = { examples: 1, history: 2 }; return out; };
   w.location.hash = hash; w.eval(appjs); await wait(500);
   return { w, d: w.document, calls, st: () => JSON.parse(w.localStorage.getItem(KEY)) };
 }
@@ -74,5 +74,24 @@ const gen = async ({ w, d }) => { d.querySelector('#stars .star[data-n="5"]').cl
   d.querySelector('[data-action=purge-store]').click(); await wait(300);
   const st = c.st();
   rec('店舗を完全に削除すると、その店舗のお手本も、消え、削除の記録（exDeleted）に、入る。ほかの店舗のお手本は、残る', !st.examples.some(x => x.storeId === 's2') && !!st.exDeleted.e2 && st.examples.some(x => x.storeId === 's1')); }
+
+// ---- 履歴の返信も、参考にする（店舗ごとのスイッチ。初期値は、オン）----
+{ const H = (id, storeId, i, mood = 0) => ({ id, storeId, date: new Date(Date.UTC(2026, 0, 1) + i * 86400000).toISOString(), rating: 5, review: '口コミ' + i, reply: '履歴の返信その' + i + 'です。ありがとうございます。', mood });
+  const hist = [...Array.from({ length: 60 }, (_, i) => H('a' + i, 's1', i, i % 4)), ...Array.from({ length: 5 }, (_, i) => H('b' + i, 's2', 100 + i))];
+  const c = await boot({ history: hist }); const { d, calls } = c; await gen(c);
+  const h = calls[0].history;
+  rec('履歴の参考（初期値：オン）：この店舗（店1）の履歴だけが、渡る。別の店舗（店2）の履歴は、混ざらない。新しい50件まで', h.length === 50 && h.every(x => /^履歴の返信その/.test(x.reply)) && !h.some(x => /^口コミ10\d$/.test(x.review)) && h[0].review === '口コミ59' && h.at(-1).review === '口コミ10', JSON.stringify([h.length, h[0] && h[0].review, h.at(-1) && h.at(-1).review]));
+  rec('履歴の「雰囲気」は、AIに渡る名前（polite・friendly・calm・lively）に、直して、渡す', ['polite', 'friendly', 'calm', 'lively'].every(m => h.some(x => x.mood === m)) && h.every(x => x.rating && x.review && x.reply && x.date));
+  rec('返信案の上の説明に、「参考：お手本1件・履歴2件」が、出る', /参考：お手本1件・履歴2件/.test(d.querySelector('#results-wrap').textContent));
+  // 設定のスイッチ
+  const c2 = await boot({ history: hist, hash: '#/settings' }); const sw = c2.d.querySelector('#ex-usehist');
+  rec('店舗設定の「お手本」の欄に、「履歴の返信も、参考にする」の、スイッチが、ある。初期値は、オン（保存された設定に、項目がなくても、オン）', !!sw && sw.checked === true && /新しい50件/.test(c2.d.querySelector('#example-card').textContent) && !('useHistory' in c2.st().stores[0]));
+  sw.checked = false; sw.dispatchEvent(new c2.w.Event('change', { bubbles: true })); await wait(100);
+  rec('オフにすると、この店舗の設定に、保存される（他の店舗は、変わらない）', c2.st().stores.find(s => s.id === 's1').useHistory === false && !('useHistory' in c2.st().stores.find(s => s.id === 's2')));
+  c2.w.location.hash = '#/reply'; await wait(300); await gen(c2);
+  rec('オフの店舗では、履歴は、渡らない（お手本は、渡る）', c2.calls[0].history.length === 0 && Array.isArray(c2.calls[0].examples));
+  const c3 = await boot({ history: [H('z', 's1', 1)], hash: '#/settings' }); const sw3 = c3.d.querySelector('#ex-usehist');
+  sw3.checked = false; sw3.dispatchEvent(new c3.w.Event('change', { bubbles: true })); await wait(50); sw3.checked = true; sw3.dispatchEvent(new c3.w.Event('change', { bubbles: true })); await wait(50);
+  rec('オフからオンに、戻せる', c3.st().stores.find(s => s.id === 's1').useHistory === true); }
 
 const ok = results.filter(Boolean).length; console.log(`\nお手本の画面：合格 ${ok}／不合格 ${results.length - ok}`); process.exit(ok === results.length ? 0 : 1);

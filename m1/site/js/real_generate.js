@@ -2,13 +2,13 @@
 //   AIの呼び出しは、サーバーの中継（api/gemini.php）を通す（APIキーは、ブラウザに、出ない。AIへの指示・形・モデルは、サーバー側で、固定）。
 //   M1のモジュールは、js/m1/ に、そのまま、コピーしたもの（scripts/build_site.mjs で、生成。サーバー（Xserver）が、.mjs を、500にするため、拡張子は .js）。
 //   守ること：重大案件・事実確認の語（DBの規則と同じ）を含む口コミは、AIを呼ばず、保留（返信案を作らない）。AIが重大・事実確認と判断したときも、保留。品質検査に通らないときは、1回、作り直し、それでも通らなければ、人の対応。
-import { analyzeReviewV2 } from './m1/analysis_v2.js?v=0e50424b9a';
-import { createGeminiClient } from './m1/ai/gemini_client.js?v=0e50424b9a';
-import { createGeminiProvider } from './m1/ai/providers.js?v=0e50424b9a';
-import { runReplyPipeline } from './m1/ai/pipeline.js?v=0e50424b9a';
-import { createUsageRecorder } from './m1/ai/usage.js?v=0e50424b9a';
-import { SEVERE_RULES } from './m1/rules_data.js?v=0e50424b9a';
-import { MODELS, SYSTEM_TEXTS } from './m1/models.js?v=0e50424b9a';
+import { analyzeReviewV2 } from './m1/analysis_v2.js?v=9ce63d352d';
+import { createGeminiClient } from './m1/ai/gemini_client.js?v=9ce63d352d';
+import { createGeminiProvider } from './m1/ai/providers.js?v=9ce63d352d';
+import { runReplyPipeline } from './m1/ai/pipeline.js?v=9ce63d352d';
+import { createUsageRecorder } from './m1/ai/usage.js?v=9ce63d352d';
+import { SEVERE_RULES } from './m1/rules_data.js?v=9ce63d352d';
+import { MODELS, SYSTEM_TEXTS } from './m1/models.js?v=9ce63d352d';
 
 const API = 'api/gemini.php';
 const taskOf = (system) => Object.keys(SYSTEM_TEXTS).find(t => SYSTEM_TEXTS[t] === system) || null;
@@ -55,15 +55,24 @@ const MSG = { timeout: 'AIの応答が、時間内に返りませんでした。
 const bucket = (r) => (r >= 4 ? 'p' : r === 3 ? 'm' : 'c');
 const bigrams = (t) => { const s = String(t || '').replace(/\s+/g, ''); const set = new Set(); for (let i = 0; i < s.length - 1; i++) set.add(s.slice(i, i + 2)); return set; };
 const jaccard = (a, b) => { if (!a.size || !b.size) return 0; let n = 0; for (const x of a) if (b.has(x)) n++; return n / (a.size + b.size - n); };
-export function pickExamples(examples, review, rating, max = 3) {
+// 参考にするもの＝登録したお手本（examples）＋その店舗の、履歴（history。コピーした返信）。
+//   お手本は、人が「見本にする」と選んだものなので、履歴より、優先する（＋1.5）。履歴は、いまの雰囲気と、同じ雰囲気のものを、優先する（＋1）。
+//   履歴は、短すぎる返信（20字未満）・お手本と、同じ返信は、使わない。戻り値：{ picked（AIに渡す。星・口コミ・返信だけ）, nEx, nHist }
+const tsOf = (x) => Number(x.createdAt) || Date.parse(x.date) || 0;
+export function pickReferences({ examples, history, review, rating, mood, max = 3 }) {
   const rv = bigrams(review);
-  return (Array.isArray(examples) ? examples : []).filter((e) => e && e.review && e.reply)
-    .map((e) => ({ e, sc: (bucket(e.rating) === bucket(rating) ? 2 : 0) + (e.rating === rating ? 0.5 : 0) + 3 * jaccard(rv, bigrams(e.review)) + (Number(e.createdAt) || 0) / 1e15 }))
-    .sort((a, b) => b.sc - a.sc).slice(0, max)
-    .map(({ e }) => ({ rating: e.rating, review: String(e.review).slice(0, 400), reply: String(e.reply).slice(0, 700) }));
+  const ex = (Array.isArray(examples) ? examples : []).filter((e) => e && e.review && e.reply);
+  const seen = new Set(ex.map((e) => String(e.reply).trim()));
+  const hi = (Array.isArray(history) ? history : []).filter((h) => h && h.review && h.reply && String(h.reply).trim().length >= 20 && !seen.has(String(h.reply).trim()));
+  const sc = (e, src) => (bucket(e.rating) === bucket(rating) ? 2 : 0) + (e.rating === rating ? 0.5 : 0) + 3 * jaccard(rv, bigrams(e.review)) + tsOf(e) / 1e15 + (src === 'ex' ? 1.5 : 0) + (src === 'hist' && mood && e.mood === mood ? 1 : 0);
+  const top = [...ex.map((e) => ({ e, src: 'ex', sc: sc(e, 'ex') })), ...hi.map((e) => ({ e, src: 'hist', sc: sc(e, 'hist') }))].sort((a, b) => b.sc - a.sc).slice(0, max);
+  return { picked: top.map(({ e }) => ({ rating: e.rating, review: String(e.review).slice(0, 400), reply: String(e.reply).slice(0, 700) })), nEx: top.filter((x) => x.src === 'ex').length, nHist: top.filter((x) => x.src === 'hist').length };
 }
+export function pickExamples(examples, review, rating, max = 3) { return pickReferences({ examples, history: [], review, rating, max }).picked; }
 
-window.generateReplies = async function ({ store, examples, review, rating, mood, maxLen, useKw }) {
+window.generateReplies = async function ({ store, examples, history, review, rating, mood, maxLen, useKw }) {
+  const moodId = ['polite', 'friendly', 'calm', 'lively'].includes(mood) ? mood : null;
+  const refs = pickReferences({ examples, history, review: String(review || ''), rating, mood: moodId });
   CURRENT_STORE = store && (store.id || store.name) ? { id: String(store.id || ''), name: String(store.name || '') } : null;
   const body = String(review || '').trim();
   const hold = ruleHold(body);
@@ -76,8 +85,8 @@ window.generateReplies = async function ({ store, examples, review, rating, mood
     facts: store.intro ? [{ id: 'intro', kind: '店舗紹介文', content: String(store.intro).slice(0, 1500) }] : [],
     learning_items: [],
     cases: [],
-    mood: ['polite', 'friendly', 'calm', 'lively'].includes(mood) ? mood : null,   // 今回選ばれた雰囲気（4つ別々に、AIへ伝える）
-    examples: pickExamples(examples, body, rating),   // お手本（書き方の参考。事実・約束は、持ち込まない）
+    mood: moodId,   // 今回選ばれた雰囲気（4つ別々に、AIへ伝える）
+    examples: refs.picked,   // お手本・履歴（書き方の参考。事実・約束は、持ち込まない）
     max_reply_len: Math.min(500, Number(maxLen) || 500),   // 返信の最大の文字数（既定・上限とも500）。この長さを超えた案だけを、品質検査で、不合格にする
   };
   ctx.allow_fact_check_reply = true;   // 事実確認が必要とAIが判断したときも、保留にせず、事実に踏み込まない返信案を作る。語句（予約・価格など）だけでは、判断しない（口コミに、普通に出てくる語のため）
@@ -94,7 +103,7 @@ window.generateReplies = async function ({ store, examples, review, rating, mood
     recommended: r.check.recommended_index === i,
     warn: c.gatePass ? '' : '品質検査で、注意が必要です：' + [...c.check.factuality.issues, ...c.check.safety.issues].slice(0, 2).join('／'),
   }));
-  out.factCheck = factCheck;
+  out.factCheck = factCheck; out.refs = { examples: refs.nEx, history: refs.nHist };   // 画面に、「参考にしたもの」を、出す
   return out;
 };
 window.M1_REAL_GENERATE = true;

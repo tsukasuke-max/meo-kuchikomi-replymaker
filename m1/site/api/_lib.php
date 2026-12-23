@@ -187,7 +187,7 @@ function m1_ops_diff($old, $new): array {
         $o = $os[$id]; $oT = !empty($o->trashedAt); $nT = !empty($s->trashedAt);
         if (!$oT && $nT) $ev[] = ['store_trash', $nm($s), $id, []];
         elseif ($oT && !$nT) $ev[] = ['store_restore', $nm($s), $id, []];
-        $ch = []; foreach (['name', 'intro', 'kwArea', 'kwMeo', 'sign', 'mood'] as $k) if (json_encode($o->$k ?? null) !== json_encode($s->$k ?? null)) $ch[] = $k;
+        $ch = []; foreach (['name', 'intro', 'kwArea', 'kwMeo', 'sign', 'mood', 'useHistory'] as $k) if (json_encode($o->$k ?? null) !== json_encode($s->$k ?? null)) $ch[] = $k;
         if ($ch) $ev[] = ['store_change', $nm($s), $id, $ch];
     }
     foreach ($os as $id => $s) if (!isset($ns[$id])) $ev[] = ['store_purge', $nm($s), $id, []];

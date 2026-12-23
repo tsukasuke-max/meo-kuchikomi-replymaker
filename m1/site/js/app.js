@@ -88,6 +88,15 @@
   }
   function removeExample(id) { const i = state.examples.findIndex((e) => e.id === id); if (i < 0) return null; const [e] = state.examples.splice(i, 1); state.exDeleted[e.id] = Date.now(); save(); return e; }
   function dropExamplesOf(storeId) { const now = Date.now(); for (const e of state.examples) if (e.storeId === storeId) state.exDeleted[e.id] = now; state.examples = state.examples.filter((e) => e.storeId !== storeId); }
+  // 履歴の返信も、参考にする（店舗ごとのスイッチ。既定は、オン＝項目がないときも、オン）。この店舗の、新しい50件
+  const HIST_REF_MAX = 50;
+  const useHistory = (s) => !s || s.useHistory !== false;
+  function historyRefs(store) {
+    if (!useHistory(store)) return [];
+    return state.history.filter((h) => h.storeId === store.id && h.review && h.reply).slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, HIST_REF_MAX)
+      .map((h) => ({ rating: h.rating, review: h.review, reply: h.reply, mood: (MOODS[h.mood] || {}).id || null, date: h.date }));
+  }
+  const refsText = (r) => { if (!r || !(r.examples || r.history)) return 'なし'; return [r.examples ? `お手本${r.examples}件` : '', r.history ? `履歴${r.history}件` : ''].filter(Boolean).join('・'); };
   const EX_NOTE = 'お手本は、返信をつくるとき、この店舗の、似た口コミのものを、最大3件、AIに見せて、書き方（長さ・段落・結び・店名の入れ方など）の参考にします。お手本の中の事実・約束は、使いません。お客様の個人名・連絡先が入っていないものを、登録してください。';
   const EX_MSG = { full: 'お手本は、1店舗20件までです。店舗設定で、不要なものを、外してください。', dup: 'この返信は、すでに、お手本に、登録されています。', empty: '星・口コミ・返信を、入力してください。' };
   const curStore = () => live().find((s) => s.id === state.currentStoreId) || live()[0];
@@ -332,7 +341,7 @@
       const d = ui.resultMeta;
       return head(`<button type="button" class="btn btn-outline" data-action="regen">もう一度つくり直す</button>`) +
         (ui.factCheck ? `<div class="empty" role="alert" style="text-align:left"><strong>${icon('alert')}事実の確認が必要な口コミです</strong><span class="muted">${esc((ui.factCheck.reasons || []).join('、') || '店舗にしか分からない事実が、関わっています')}</span><span class="muted">下の返信案は、事実に踏み込まず、お詫びと受け止めだけにしています。投稿の前に、事実を確認し、必要なら、書き直してください。返金・補償・原因などは、書かないでください。</span></div>` : '') +
-        `<p class="muted small">雰囲気：${MOODS[d.mood].label} ／ 長さ：最大${MAX_REPLY_LEN}文字 ／ キーワード：${d.kwApplied ? 'あり' : 'なし'}</p>
+        `<p class="muted small">雰囲気：${MOODS[d.mood].label} ／ 長さ：最大${MAX_REPLY_LEN}文字 ／ キーワード：${d.kwApplied ? 'あり' : 'なし'} ／ 参考：${refsText(d.refs)}</p>
         <div class="replies">${ui.results.map((r, i) => `
           <article class="reply${r.recommended ? ' is-rec' : ''}${r.warn ? ' has-warn' : ''}" data-idx="${i}">
             <div class="row row-between" style="gap:8px"><div class="row" style="gap:10px"><span class="badge" aria-hidden="true">${r.tag}</span><strong>${esc(r.title)}</strong>${r.recommended ? '<span class="tag">おすすめ</span>' : ''}</div><span class="muted small" data-count>${r.text.replace(/\n/g, '').length}文字</span></div>
@@ -369,9 +378,9 @@
     ui.status = 'loading'; ui.copiedIdx = -1; refreshResults();
     try {
       const store = curStore();
-      const res = await window.generateReplies({ store, examples: examplesOf(store.id), review: d.review, rating: d.rating, mood: MOODS[d.mood].id, maxLen: MAX_REPLY_LEN, useKw: d.useKw });
+      const res = await window.generateReplies({ store, examples: examplesOf(store.id), history: historyRefs(store), review: d.review, rating: d.rating, mood: MOODS[d.mood].id, maxLen: MAX_REPLY_LEN, useKw: d.useKw });
       ui.results = res; ui.status = 'done'; ui.factCheck = res.factCheck || null;
-      ui.resultMeta = { mood: d.mood, kwApplied: d.useKw && !!(store.kwArea[0] || store.kwMeo[0]), rating: d.rating, review: d.review, storeId: store.id };
+      ui.resultMeta = { refs: res.refs || null, mood: d.mood, kwApplied: d.useKw && !!(store.kwArea[0] || store.kwMeo[0]), rating: d.rating, review: d.review, storeId: store.id };
     } catch (e) {
       if (e && e.held) { ui.status = 'held'; ui.hold = e.held; }
       else { ui.status = 'idle'; if (!(e && e.userMessage)) console.error('返信の作成で、予期しないエラー：', e); toast((e && e.userMessage) || ('返信案を作成できませんでした（原因：' + String((e && (e.name + '：' + e.message)) || '不明').slice(0, 140) + '）。もう一度お試しください。')); }
@@ -474,6 +483,8 @@
       <div class="row"><button type="button" class="btn btn-text" data-action="ex-del" data-id="${esc(e.id)}" style="color:var(--danger)">${icon('trash')}お手本から外す</button></div></li>`).join('');
     return `<section class="card stack" id="example-card" aria-labelledby="ex-h"><h2 id="ex-h">お手本（${list.length}／${EX_MAX}件）</h2>
       <p class="muted small">${EX_NOTE}</p>
+      <label class="check" style="align-items:flex-start"><input type="checkbox" id="ex-usehist" ${useHistory(s) ? 'checked' : ''}><span>履歴の返信も、参考にする（この店舗の、新しい${HIST_REF_MAX}件。コピーした返信）</span></label>
+      <p class="muted small" style="margin-top:-6px">登録したお手本が、先に選ばれます。履歴の口コミ・返信の本文も、AIへ送られます。不要な履歴・個人名の入った履歴は、「履歴」の画面で、削除してください。</p>
       ${list.length ? `<ul class="ex-list">${rows}</ul>` : '<p class="muted small">まだ、ありません。返信案の「お手本にする」ボタン、履歴の「お手本にする」ボタン、または、下の「貼り付けて追加」から、登録できます。</p>'}
       <details class="ex-add"><summary class="btn btn-outline">過去の口コミと返信を、貼り付けて追加</summary>
         <div class="stack" style="gap:12px;margin-top:12px">
@@ -655,6 +666,7 @@
   document.addEventListener('change', (e) => {
     const t = e.target;
     if (t.id === 'hs') { ui.hf.store = t.value; historyRows(); }
+    else if (t.id === 'ex-usehist') { const st = state.stores.find((x) => x.id === ui.sel); if (st) { st.useHistory = t.checked; saved(); } }
     else if (t.id === 'store-select') { ui.sel = t.value; storeTabs(); storeForm(); const el = $('#store-select'); if (el) el.focus(); }
   });
   document.addEventListener('keydown', (e) => {

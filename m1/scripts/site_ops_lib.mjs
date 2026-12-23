@@ -1,12 +1,12 @@
 // 操作ログの整形（純粋な関数。試験できる）。サーバーの ops.log（操作）と auth.log（ログイン）を、1つの一覧にまとめる
-const FIELD = { name: '店名', intro: '紹介文', kwArea: '地域キーワード', kwMeo: 'MEOキーワード', sign: '署名', mood: '雰囲気' };
+const FIELD = { name: '店名', intro: '紹介文', kwArea: '地域キーワード', kwMeo: 'MEOキーワード', sign: '署名', mood: '雰囲気', useHistory: '履歴を参考にする' };
 const AUTH = { login: 'ログイン', logout: 'ログアウト', change_password: 'パスワードを変更', fail_password: 'ログイン失敗（パスワード違い）', fail_unknown: 'ログイン失敗（IDなし）', fail_disabled: 'ログイン失敗（無効なID）', fail_change_password: 'パスワード変更の失敗', blocked: 'ブロック（失敗が続いた）' };
 export const GROUPS = { reply: ['reply_generate', 'reply_copy'], store: ['store_add', 'store_change', 'store_trash', 'store_restore', 'store_purge', 'history_delete', 'example_add', 'example_remove'], auth: Object.keys(AUTH) };
 
 export function labelOf(e) {
   if (e.kind === 'auth') return AUTH[e.op] || e.op;
   switch (e.op) {
-    case 'reply_generate': return '返信を作成' + (e.retry ? '（作り直し）' : '') + (e.examples ? `（お手本${e.examples}件を参考）` : '');
+    case 'reply_generate': return '返信を作成' + (e.retry ? '（作り直し）' : '') + (e.examples ? `（お手本・履歴${e.examples}件を参考）` : '');
     case 'example_add': return 'お手本を登録';
     case 'example_remove': return `お手本を外す（${e.n || 1}件）`;
     case 'reply_copy': return '返信をコピー（履歴に保存）';
