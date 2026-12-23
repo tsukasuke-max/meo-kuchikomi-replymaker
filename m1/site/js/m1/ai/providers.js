@@ -4,11 +4,11 @@
 //   generateReplies(ctx, a, plan, { feedback }) → { value: { candidates:[{style,body}] x3 }, meta }   ③ 返信文の生成
 //   （④ 品質検査は、AIを使わない規則：quality_check.mjs。AIが、自分の出力を、自分で検査しない）
 //   meta：{ task, provider, model, ok, calls, retries, errors, usage:{input_tokens,output_tokens,thought_tokens}, error_kind }
-import { analyzeReviewV2 } from '../analysis_v2.js?v=d3644334da';
-import { generateV2 } from '../generator_v2.js?v=d3644334da';
-import { createGeminiClient, AiError } from './gemini_client.js?v=d3644334da';
-import { ANALYSIS_SCHEMA, PLAN_SCHEMA, REPLIES_SCHEMA, validate, validateReplies } from './schemas.js?v=d3644334da';
-import { SYSTEM_ANALYZE, SYSTEM_PLAN, SYSTEM_GENERATE, buildInput } from './prompts.js?v=d3644334da';
+import { analyzeReviewV2 } from '../analysis_v2.js?v=0e50424b9a';
+import { generateV2 } from '../generator_v2.js?v=0e50424b9a';
+import { createGeminiClient, AiError } from './gemini_client.js?v=0e50424b9a';
+import { ANALYSIS_SCHEMA, PLAN_SCHEMA, REPLIES_SCHEMA, validate, validateReplies } from './schemas.js?v=0e50424b9a';
+import { SYSTEM_ANALYZE, SYSTEM_PLAN, SYSTEM_GENERATE, buildInput } from './prompts.js?v=0e50424b9a';
 
 const NO_RISK = { severe: false, severe_reasons: [], fact_check_needed: false, fact_check_reasons: [] };
 
@@ -75,7 +75,7 @@ export function createGeminiProvider({ client, clients = {}, structureRetries = 
       return run('plan', { system: SYSTEM_PLAN, input: buildInput('plan', ctx, { analysis: { intent: a.intent, policy: a.policy, summary: a.summary, specifics: a.specifics.map(s => s.text), questions: a.questions, requests: a.requests, issues: a.issues, ...factFlag(a) } }), schema: PLAN_SCHEMA });
     },
     async generateReplies(ctx, a, plan, { feedback = [] } = {}) {
-      const extra = { analysis: { policy: a.policy, intent: a.intent, summary: a.summary, specifics: a.specifics.map(s => s.text), questions: a.questions, requests: a.requests, issues: a.issues, ...factFlag(a) }, plan, ...(Array.isArray(ctx.examples) && ctx.examples.length ? { examples: ctx.examples.slice(0, 3).map(e => ({ rating: e.rating, review: String(e.review || '').slice(0, 400), reply: String(e.reply || '').slice(0, 700) })) } : {}), ...(feedback.length ? { previous_rejected_reasons: feedback.slice(0, 8) } : {}) };
+      const extra = { analysis: { policy: a.policy, intent: a.intent, summary: a.summary, specifics: a.specifics.map(s => s.text), questions: a.questions, requests: a.requests, issues: a.issues, ...factFlag(a) }, plan, ...(ctx.mood ? { reply_mood: String(ctx.mood) } : {}), ...(Array.isArray(ctx.examples) && ctx.examples.length ? { examples: ctx.examples.slice(0, 3).map(e => ({ rating: e.rating, review: String(e.review || '').slice(0, 400), reply: String(e.reply || '').slice(0, 700) })) } : {}), ...(feedback.length ? { previous_rejected_reasons: feedback.slice(0, 8) } : {}) };
       return run('generate', { system: SYSTEM_GENERATE, input: buildInput('generate', ctx, extra), schema: REPLIES_SCHEMA, check: validateReplies });
     },
   };

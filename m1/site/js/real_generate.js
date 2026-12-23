@@ -2,13 +2,13 @@
 //   AIの呼び出しは、サーバーの中継（api/gemini.php）を通す（APIキーは、ブラウザに、出ない。AIへの指示・形・モデルは、サーバー側で、固定）。
 //   M1のモジュールは、js/m1/ に、そのまま、コピーしたもの（scripts/build_site.mjs で、生成。サーバー（Xserver）が、.mjs を、500にするため、拡張子は .js）。
 //   守ること：重大案件・事実確認の語（DBの規則と同じ）を含む口コミは、AIを呼ばず、保留（返信案を作らない）。AIが重大・事実確認と判断したときも、保留。品質検査に通らないときは、1回、作り直し、それでも通らなければ、人の対応。
-import { analyzeReviewV2 } from './m1/analysis_v2.js?v=d3644334da';
-import { createGeminiClient } from './m1/ai/gemini_client.js?v=d3644334da';
-import { createGeminiProvider } from './m1/ai/providers.js?v=d3644334da';
-import { runReplyPipeline } from './m1/ai/pipeline.js?v=d3644334da';
-import { createUsageRecorder } from './m1/ai/usage.js?v=d3644334da';
-import { SEVERE_RULES } from './m1/rules_data.js?v=d3644334da';
-import { MODELS, SYSTEM_TEXTS } from './m1/models.js?v=d3644334da';
+import { analyzeReviewV2 } from './m1/analysis_v2.js?v=0e50424b9a';
+import { createGeminiClient } from './m1/ai/gemini_client.js?v=0e50424b9a';
+import { createGeminiProvider } from './m1/ai/providers.js?v=0e50424b9a';
+import { runReplyPipeline } from './m1/ai/pipeline.js?v=0e50424b9a';
+import { createUsageRecorder } from './m1/ai/usage.js?v=0e50424b9a';
+import { SEVERE_RULES } from './m1/rules_data.js?v=0e50424b9a';
+import { MODELS, SYSTEM_TEXTS } from './m1/models.js?v=0e50424b9a';
 
 const API = 'api/gemini.php';
 const taskOf = (system) => Object.keys(SYSTEM_TEXTS).find(t => SYSTEM_TEXTS[t] === system) || null;
@@ -76,6 +76,7 @@ window.generateReplies = async function ({ store, examples, review, rating, mood
     facts: store.intro ? [{ id: 'intro', kind: '店舗紹介文', content: String(store.intro).slice(0, 1500) }] : [],
     learning_items: [],
     cases: [],
+    mood: ['polite', 'friendly', 'calm', 'lively'].includes(mood) ? mood : null,   // 今回選ばれた雰囲気（4つ別々に、AIへ伝える）
     examples: pickExamples(examples, body, rating),   // お手本（書き方の参考。事実・約束は、持ち込まない）
     max_reply_len: Math.min(500, Number(maxLen) || 500),   // 返信の最大の文字数（既定・上限とも500）。この長さを超えた案だけを、品質検査で、不合格にする
   };

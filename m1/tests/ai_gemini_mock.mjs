@@ -2,6 +2,7 @@
 import { loadAiConfig, loadPricing, describeConfig } from '../server/ai/config.mjs';
 import { createGeminiClient, AiError, stripUnenforced } from '../server/ai/gemini_client.mjs';
 import { createGeminiProvider, createLocalProvider, createProvider } from '../server/ai/providers.mjs';
+import { SYSTEM_GENERATE } from '../server/ai/prompts.mjs';
 import { runReplyPipeline, escalate } from '../server/ai/pipeline.mjs';
 import { createUsageRecorder, summarize, estimateCostUsd } from '../server/ai/usage.mjs';
 import { ANALYSIS_SCHEMA, validate, validateReplies } from '../server/ai/schemas.mjs';
@@ -71,6 +72,19 @@ rec('設定：表示用の設定に、APIキーの値が出ない', !JSON.string
   const r2 = await runReplyPipeline({ provider: mkProv(h), ctx: { ...CTX(), examples: [{ rating: 5, review: '良かった', reply: 'ご来店ありがとうございます！\n' + COPY + '\nお待ちしてます！' }] }, recorder: mkRec(), scope: { store_id: 's1' } });
   const c0 = r2.candidates.find(c => c.style === 'specific');
   rec('お手本の丸写し（14字以上、続けて、同じ）は、品質検査で不合格。ほかの案は、通る', !c0.gatePass && c0.check.safety.issues.some(x => /お手本の転記/.test(x)) && r2.candidates.filter(c => c.gatePass).length === 2, JSON.stringify(c0.check.safety.issues)); }
+
+// ---- 返信の雰囲気（4つ別々）・優先順位 ----
+{ const f1 = mockFetch([okResp(A_OK()), okResp(PLAN), okResp(REPLIES())]);
+  await runReplyPipeline({ provider: mkProv(f1), ctx: { ...CTX(), mood: 'calm' }, recorder: mkRec(), scope: { store_id: 's1' } });
+  const b = f1.calls.map(c => JSON.stringify(c.body)); const pat = /\\"reply_mood\\":\\"calm\\"/;
+  rec('雰囲気：選ばれた雰囲気（4つのうち、落ち着いた＝calm）が、生成の入力に、そのまま渡る。分析・方針には、渡さない', pat.test(b[2]) && !/reply_mood/.test(b[0]) && !/reply_mood/.test(b[1]));
+  const f2 = mockFetch([okResp(A_OK()), okResp(PLAN), okResp(REPLIES())]);
+  await runReplyPipeline({ provider: mkProv(f2), ctx: CTX(), recorder: mkRec(), scope: { store_id: 's1' } });
+  rec('雰囲気が、選ばれていないとき（本体アプリ）：reply_mood は、入力に、ない（store.tone に従う）', !/\\"reply_mood\\"/.test(JSON.stringify(f2.calls[2].body)));
+  const sg = SYSTEM_GENERATE;
+  rec('指示文：4つの雰囲気（丁寧・フレンドリー・落ち着いた・元気）が、別々に、定義されている。「！」の扱いも、書かれている', ['polite（丁寧）', 'friendly（フレンドリー）', 'calm（落ち着いた）', 'lively（元気）'].every(x => sg.includes(x)) && /polite（丁寧）[^／]*「！」は、使わない/.test(sg) && /calm（落ち着いた）[^／]*「！」は、使わない/.test(sg) && /friendly（フレンドリー）[^／]*「！」は、使ってよい/.test(sg));
+  rec('指示文：優先順位（規則 ＞ 今回の雰囲気 ＞ お手本）が、明記され、口調は、お手本ではなく、今回の雰囲気に、合わせる', /優先順位：規則 ＞ 今回選ばれた雰囲気（reply_mood） ＞ お手本/.test(sg) && /口調[^。]*お手本ではなく[^。]*今回の雰囲気/.test(sg));
+  rec('指示文：お手本の口調が、今回の雰囲気と違うときは、構成・つなぎ方・結びだけを参考にする', /お手本の口調が、今回の雰囲気と違うとき/.test(sg) && /苦情・混在・事実確認が必要な口コミでは、friendly・lively が選ばれていても/.test(sg)); }
 
 // ---- 重大・事実確認の保留 ----
 { const f = mockFetch([okResp(A_OK({ intent: 'complaint', policy: 'complaint', risk: { severe: false, severe_reasons: [], fact_check_needed: true, fact_check_reasons: ['従業員の言動の経緯'] } }))]);
