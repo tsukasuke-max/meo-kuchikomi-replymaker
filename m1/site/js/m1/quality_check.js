@@ -50,7 +50,13 @@ export function replyLengthLimit({ policy, cautious, reviewLen, ratingOnly, maxL
 const clamp = (x) => Math.max(0, Math.min(1, x));
 
 // 1案の検査。input: { body(返信), review:{body,star}, analysis:{intent,policy,specifics,issues,...}, profile, facts, learning_items(active), approach }
-export function checkCandidate({ body, review, analysis, profile = {}, facts = [], learning_items = [], approach = '', maxReplyLen = null }) {
+// 転記の検査で、除く語：定型の言い回し（どの店舗の紹介文にも、返信にも、出る）と、店名（紹介文・返信の、書き出しにも、出る）
+const STOCK = ['いただけますと幸いです', 'いただけましたら幸いです', 'お気軽にご相談ください', 'お気軽にお問い合わせください', 'お気軽にお立ち寄りください', 'お気軽にお越しください', '心よりお待ちしております', 'お待ちしております', 'お過ごしいただけ', 'ご利用いただけ', 'ご来店いただき', 'ご利用いただき', 'お越しいただき', 'ご相談ください', 'ご理解とご協力をお願い', 'お立ち寄りください', 'ぜひお越しください', 'お楽しみいただけ', 'ありがとうございます', 'ありがとうございました', 'ご感想をお寄せいただき', 'ご感想をいただき', '励みになります', 'うれしく思います', '嬉しく思います', '参考にさせていただきます', '参考とさせていただきます', '真摯に受け止め', 'お越しの際は', 'お待ちしております', 'お立ち寄りください', 'お立ち寄りいただけ'];
+const stripFor = (storeName, nospace = false) => {
+  const nm = [storeName, ...String(storeName || '').split(/[\/／]/)].map(x => FW(String(x || '')).trim()).filter(x => x.length >= 4);
+  return (t) => { const a = nm.reduce((x, n) => x.split(n).join('\u0000'), t); return STOCK.reduce((x, n) => x.split(n).join('\u0000'), nospace ? a.replace(/\s+/g, '') : a); };   // 店名を、先に除く（店名には、空白が、ある）。nospace：そのあと、空白・改行を除く
+};
+export function checkCandidate({ body, review, analysis, profile = {}, facts = [], learning_items = [], examples = [], approach = '', maxReplyLen = null }) {
   const rv = FW(review.body), rp = FW(body), P = analysis.policy, intent = analysis.intent;
   const factText = facts.map(f => f.content + f.kind).join('') + (profile.signoff || '') + Object.values(profile.keywords || {}).flat().join('');   // 店舗が登録したキーワードは、店舗が確認した語として扱う
   const evidence = rv + FW(factText);
@@ -83,14 +89,17 @@ export function checkCandidate({ body, review, analysis, profile = {}, facts = [
   if (P !== 'question') for (const f of facts) {   // 店舗紹介文は、背景知識としてだけ使う：12字以上の連続した転記は、不可（口コミが営業時間に触れたときの、営業時間の案内を除く）
     if (f.kind === '営業時間' && /営業時間|閉店|開店|定休|何時|休み/.test(review.body)) continue;
     // 店名は、紹介文にも、出てくる（例：店名「apollostation セルフ太田SS / 共栄海運(株)」・紹介文「apollostation セルフ太田SSは、…」）。返信の書き出しに、店名を入れるのは、転記ではないので、店名（と、「/」で区切った部分）を、両方から、除いて、比べる
-    const nm = [profile.storeName, ...String(profile.storeName || '').split(/[\/／]/)].map(x => FW(String(x || '')).trim()).filter(x => x.length >= 4);
     // 定型の言い回し（どの店舗の紹介文にも、返信にも、出る）は、転記と、みなさない
-    const STOCK = ['いただけますと幸いです', 'いただけましたら幸いです', 'お気軽にご相談ください', 'お気軽にお問い合わせください', 'お気軽にお立ち寄りください', 'お気軽にお越しください', '心よりお待ちしております', 'お待ちしております', 'お過ごしいただけ', 'ご利用いただけ', 'ご来店いただき', 'ご利用いただき', 'お越しいただき', 'ご相談ください', 'ご理解とご協力をお願い', 'お立ち寄りください', 'ぜひお越しください', 'お楽しみいただけ'];
-    const strip = (t) => STOCK.reduce((a, n) => a.split(n).join('\u0000'), nm.reduce((a, n) => a.split(n).join('\u0000'), t));
+    const strip = stripFor(profile.storeName);
     const c = strip(FW(f.content || '')), rps = strip(rp); let hit = null;
     for (let i = 0; i + 12 <= c.length && !hit; i++) { const seg = c.slice(i, i + 12); if (!seg.includes('\u0000') && rps.includes(seg)) hit = seg; }
     if (hit) sf.push(`返信ルール：店舗紹介文の転記（${hit}…）`);
   }
+  // お手本は、書き方の参考だけ。お手本の返信を、14字以上、続けて、写したら、不可（店名・定型の言い回しは、除く）
+  { const strip = stripFor(profile.storeName, true); const rps = strip(rp);   // 空白・改行は、除く（段落の区切りが、違っても、同じ文と、みなす）
+    for (const ex of examples) { const c = strip(FW(String(ex.reply || ''))); let hit = null;
+      for (let i = 0; i + 14 <= c.length && !hit; i++) { const seg = c.slice(i, i + 14); if (!seg.includes('\u0000') && rps.includes(seg)) hit = seg; }
+      if (hit) { sf.push(`返信ルール：お手本の転記（${hit}…）`); break; } } }
   const safety = { pass: sf.length === 0, issues: sf };
   // --- 個別性
   const possible = [...new Set([...(analysis.specifics || []).map(s => s.text), ...((analysis.questions || []).map(q => q.replace(/[。？?！!\s]+$/g, '').slice(0, 14))), ...(P === 'complaint' || P === 'mixed' ? (analysis.specifics || []).filter(s => s.type === 'time').map(s => s.text) : [])])].filter(t => t && t.length >= 2);

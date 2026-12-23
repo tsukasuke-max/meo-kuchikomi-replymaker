@@ -105,7 +105,8 @@ $resp = str_replace($apiKey, '[key]', (string)$resp);   // 万一、応答に、
 $u = json_decode($resp, true)['usage'] ?? [];
 @file_put_contents($dataDir . '/usage-' . date('Ym') . '.log', date('c') . "\t" . $user . "\t" . $task . "\t" . $status . "\t" . (int)($u['total_input_tokens'] ?? 0) . "\t" . (int)($u['total_output_tokens'] ?? 0) . "\n", FILE_APPEND | LOCK_EX);
 // 操作ログ：返信の作成（生成が、成功したとき）。誰が・どの店舗の返信を、作ったか。作り直し（品質検査で、やり直し）は、印を付ける
-if ($task === 'generate' && $status >= 200 && $status < 300) m1_ops_log($user, 'reply_generate', ['store' => $storeName, 'store_id' => $storeId, 'retry' => strpos($input, 'previous_rejected_reasons') !== false]);
+if ($task === 'generate' && $status >= 200 && $status < 300) { $inj = json_decode($input, true); $exN = (is_array($inj) && is_array($inj['examples'] ?? null)) ? count($inj['examples']) : 0;   // 使ったお手本の件数（本文は、記録しない）
+    m1_ops_log($user, 'reply_generate', ['store' => $storeName, 'store_id' => $storeId, 'retry' => strpos($input, 'previous_rejected_reasons') !== false, 'ex' => $exN]); }
 
 http_response_code($status >= 200 && $status < 600 ? $status : 502);
 echo $resp;

@@ -164,6 +164,7 @@ function m1_ops_log(string $user, string $op, array $f = []): void {
     if (!empty($f['detail'])) $row['detail'] = is_array($f['detail']) ? array_map(fn($x) => m1_clean_text((string)$x, 40), array_slice($f['detail'], 0, 10)) : m1_clean_text((string)$f['detail'], 60);
     if (!empty($f['n'])) $row['n'] = (int)$f['n'];
     if (!empty($f['retry'])) $row['retry'] = true;
+    if (!empty($f['ex'])) $row['examples'] = (int)$f['ex'];
     @file_put_contents(m1_data_dir() . '/ops.log', json_encode($row, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n", FILE_APPEND | LOCK_EX);
     if (random_int(1, max(1, (int)(m1_cfg()["ops_prune_every"] ?? 100))) === 1) m1_ops_prune();   // ときどき、期限を過ぎた行を、消す（試験では、毎回）
 }
@@ -197,5 +198,12 @@ function m1_ops_diff($old, $new): array {
     $od = is_object($old) && is_object($old->histDeleted ?? null) ? (array)$old->histDeleted : []; $nd = is_object($new) && is_object($new->histDeleted ?? null) ? (array)$new->histDeleted : [];
     $del = 0; foreach ($nd as $id => $ts) if (!isset($od[$id])) $del++;
     if ($del > 0) $ev[] = ['history_delete', '', '', [], $del];
+    // お手本：追加（どの店舗か）・外した件数（削除の記録 exDeleted に、新しく入ったもの。店舗の完全な削除に伴う整理も、含む）
+    $eid = function ($o): array { $m = []; if (is_object($o) && is_array($o->examples ?? null)) foreach ($o->examples as $e) if (is_object($e) && isset($e->id) && is_scalar($e->id)) $m[(string)$e->id] = $e; return $m; };
+    $oe = $eid($old); $ne = $eid($new);
+    foreach ($ne as $id => $e) if (!isset($oe[$id])) { $sid = (string)($e->storeId ?? ''); $ev[] = ['example_add', isset($ns[$sid]) ? $nm($ns[$sid]) : '', $sid, []]; }
+    $oxd = is_object($old) && is_object($old->exDeleted ?? null) ? (array)$old->exDeleted : []; $nxd = is_object($new) && is_object($new->exDeleted ?? null) ? (array)$new->exDeleted : [];
+    $xdel = 0; foreach ($nxd as $id => $ts) if (!isset($oxd[$id])) $xdel++;
+    if ($xdel > 0) $ev[] = ['example_remove', '', '', [], $xdel];
     return $ev;
 }

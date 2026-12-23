@@ -255,7 +255,7 @@ main:focus, h1:focus, h1:focus-visible { outline: none; box-shadow: none; }
 @media (min-width: 1024px) { .account-card { display: none; } }
 
 /* 紹介文：書いた内容が、すべて見える高さに（自動で広がる。750字でも1500字でも、スクロール不要）。手で、縦に、広げることもできる */
-.intro-area { min-height: 15em; overflow-y: hidden; resize: vertical; }
+.intro-area { min-height: 8em; overflow-y: hidden; resize: vertical; }
 
 /* ログイン画面：「powered by ぽんちゃ株式会社」（説明文の、少し下。控えめに）。ロゴの背景は透明。暗い画面設定では、黒い文字が見えなくなるので、白い台に載せる */
 .auth-owner { margin-top: 64px; display: flex; align-items: center; justify-content: flex-end; gap: 10px; }   /* 説明文の、ずっと下・右寄せ */
@@ -263,3 +263,10 @@ main:focus, h1:focus, h1:focus-visible { outline: none; box-shadow: none; }
 .auth-logo { display: block; width: 130px; max-width: 100%; height: auto; }
 @media (max-width: 860px) { .auth-owner { margin-top: 40px; } .auth-logo { width: 110px; } }
 @media (prefers-color-scheme: dark) { .auth-logo { box-sizing: content-box; background: #fff; padding: 6px 10px; border-radius: 8px; max-width: calc(100% - 20px); } }
+
+/* お手本の一覧 */
+.ex-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.ex-item { padding: 12px 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.ex-sum { cursor: pointer; overflow-wrap: anywhere; }
+.ex-add > summary { display: inline-flex; list-style: none; cursor: pointer; }
+.ex-add > summary::-webkit-details-marker { display: none; }

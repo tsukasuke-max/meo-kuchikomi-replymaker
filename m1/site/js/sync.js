@@ -6,7 +6,7 @@
  */
 (function (root) {
   'use strict';
-  const API = 'api/state.php', REVKEY = 'meo-reply-maker.rev', HIST_MAX = 200;
+  const API = 'api/state.php', REVKEY = 'meo-reply-maker.rev', HIST_MAX = 200, EX_MAX = 20;   // お手本は、1店舗20件まで
   const obj = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? o : {});   // PHPは、空のオブジェクトを、[] で返すことがある
 
   // ---- 統合（純粋な関数。試験できる）----
@@ -27,13 +27,18 @@
     const hist = new Map();
     for (const h of [...(a.history || []), ...(b.history || [])]) if (h && h.id && !histDeleted[h.id] && !hist.has(h.id)) hist.set(h.id, h);
     const history = [...hist.values()].sort(byHist).slice(0, HIST_MAX);
-    return { stores: [...stores.values()].sort(byStore), history, deleted, histDeleted };
+    // お手本：履歴と、同じ考え方（IDの和集合。削除は、記録して、伝える）。店舗ごとに、新しい20件まで
+    const exDeleted = maxTs(a.exDeleted, b.exDeleted); const exm = new Map();
+    for (const e of [...(a.examples || []), ...(b.examples || [])]) if (e && e.id && !exDeleted[e.id] && !exm.has(e.id)) exm.set(e.id, e);
+    const per = {}; const examples = [...exm.values()].sort(byEx).filter((e) => (per[e.storeId] = (per[e.storeId] || 0) + 1) <= EX_MAX);
+    return { stores: [...stores.values()].sort(byStore), history, deleted, histDeleted, examples, exDeleted };
   }
   // 並び順を、決まった形にそろえる（端末ごとに、並びが違っても、同じ内容と、判定する。無限に、送り合わない）
   const byStore = (x, y) => ((x.createdAt || 0) - (y.createdAt || 0)) || String(x.id).localeCompare(String(y.id));
+  const byEx = (x, y) => ((y.createdAt || 0) - (x.createdAt || 0)) || String(x.id).localeCompare(String(y.id));
   const byHist = (x, y) => String(y.date).localeCompare(String(x.date)) || String(x.id).localeCompare(String(y.id));
   const sortKeys = (o) => Object.fromEntries(Object.entries(obj(o)).sort(([a], [b]) => a.localeCompare(b)));
-  const pick = (st) => ({ stores: [...(st.stores || [])].sort(byStore), history: [...(st.history || [])].sort(byHist), deleted: sortKeys(st.deleted), histDeleted: sortKeys(st.histDeleted) });
+  const pick = (st) => ({ stores: [...(st.stores || [])].sort(byStore), history: [...(st.history || [])].sort(byHist), deleted: sortKeys(st.deleted), histDeleted: sortKeys(st.histDeleted), examples: [...(st.examples || [])].sort(byEx), exDeleted: sortKeys(st.exDeleted) });
   const same = (a, b) => JSON.stringify(pick(a)) === JSON.stringify(pick(b));
 
   // ---- 通信 ----

@@ -40,7 +40,7 @@
   function migrateStore(x) { if (!Array.isArray(x.kwArea)) x.kwArea = x.area ? [x.area] : []; if (!Array.isArray(x.kwMeo)) x.kwMeo = Array.isArray(x.kw) ? x.kw : []; delete x.area; delete x.kw; delete x.len; }
   function seed() {
     const s = newStore({ id: 's1', createdAt: 0, name: '駅前ビストロ', kwArea: ['渋谷'], kwMeo: ['ランチ', 'パスタ', '個室'], intro: '渋谷駅から徒歩3分。旬の食材を使ったランチと、個室でゆっくり楽しめるディナーが自慢のビストロです。', sign: '駅前ビストロ スタッフ一同' });
-    return { user: null, currentStoreId: 's1', stores: [s], history: [], deleted: {}, histDeleted: {} };
+    return { user: null, currentStoreId: 's1', stores: [s], history: [], deleted: {}, histDeleted: {}, examples: [], exDeleted: {} };
   }
   function load() {
     try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.stores) && s.stores.length) { s.stores.forEach(migrateStore); return s; } } catch (e) { /* ignore */ }
@@ -52,6 +52,8 @@
   { const seedKey = window.M1Sync.storeKey(seed().stores[0]); for (const s of state.stores) { if (s.createdAt === undefined) s.createdAt = 0; if (s.h === undefined) { const k = window.M1Sync.storeKey(s); s.h = k; s.updatedAt = k === seedKey ? 0 : Date.now(); } } }   // 同期の導入前のデータ：サンプルのままの店舗は、更新時刻0（どの端末でも、同じ）。手を入れた店舗は、今の時刻（古いサンプルで、上書きされない）
   if (!state.deleted || Array.isArray(state.deleted)) state.deleted = {};
   if (!state.histDeleted || Array.isArray(state.histDeleted)) state.histDeleted = {};
+  if (!Array.isArray(state.examples)) state.examples = [];   // お手本（店舗ごとに、20件まで。返信をつくるとき、AIに、書き方の参考として、見せる）
+  if (!state.exDeleted || Array.isArray(state.exDeleted)) state.exDeleted = {};
   const saveLocal = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* storage full or blocked */ } };
   // 変更を保存：この端末に保存し、変わった店舗に、更新時刻を付け、サーバーへ送る（他の端末に、すぐ、反映される）
   const save = () => { window.M1Sync.touch(state); saveLocal(); window.M1Sync.schedule(); };
@@ -62,7 +64,7 @@
   function normalizeTrash() {   // 期限切れを、完全に消す／使える店舗が、1つもないときは、いちばん新しく削除した店舗を、戻す（なければ、新しく作る）。変えたら true
     let changed = false;
     const now = Date.now();
-    for (const t of trashed()) if (now - t.trashedAt > TRASH_DAYS * DAY_MS) { state.stores = state.stores.filter((x) => x.id !== t.id); state.deleted[t.id] = now; changed = true; }
+    for (const t of trashed()) if (now - t.trashedAt > TRASH_DAYS * DAY_MS) { state.stores = state.stores.filter((x) => x.id !== t.id); state.deleted[t.id] = now; dropExamplesOf(t.id); changed = true; }
     if (!live().length) { const t = trashed()[0]; if (t) delete t.trashedAt; else state.stores.push(newStore({ createdAt: now })); changed = true; }
     if (!live().some((x) => x.id === state.currentStoreId)) { state.currentStoreId = live()[0].id; changed = true; }
     return changed;
@@ -71,6 +73,23 @@
     const t = state.stores.find((x) => x.id === id); if (!t || !t.trashedAt) return;
     delete t.trashedAt; ui.sel = t.id; save(); render(false); toast('店舗を、元に戻しました。');
   }
+  /* ---------- お手本（返信をつくるとき、AIに、書き方の参考として、見せる。店舗ごとに20件まで） ---------- */
+  const EX_MAX = 20;
+  const clip = (t, n) => { const a = [...String(t || '').replace(/\s+/g, ' ')]; return a.length > n ? a.slice(0, n).join('') + '…' : a.join(''); };
+  const examplesOf = (storeId) => state.examples.filter((e) => e.storeId === storeId).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  const findExample = (storeId, reply) => state.examples.find((e) => e.storeId === storeId && e.reply === String(reply || '').trim());
+  function addExample({ storeId, rating, review, reply }) {   // 'ok'｜'dup'（すでに登録）｜'full'（20件）｜'empty'（入力が、足りない）
+    review = String(review || '').trim(); reply = String(reply || '').trim(); rating = Number(rating);
+    if (!review || !reply || !(rating >= 1 && rating <= 5)) return 'empty';
+    if (findExample(storeId, reply)) return 'dup';
+    if (examplesOf(storeId).length >= EX_MAX) return 'full';
+    state.examples.unshift({ id: uid(), storeId, rating, review: review.slice(0, 1000), reply: reply.slice(0, 1000), createdAt: Date.now() });
+    save(); return 'ok';
+  }
+  function removeExample(id) { const i = state.examples.findIndex((e) => e.id === id); if (i < 0) return null; const [e] = state.examples.splice(i, 1); state.exDeleted[e.id] = Date.now(); save(); return e; }
+  function dropExamplesOf(storeId) { const now = Date.now(); for (const e of state.examples) if (e.storeId === storeId) state.exDeleted[e.id] = now; state.examples = state.examples.filter((e) => e.storeId !== storeId); }
+  const EX_NOTE = 'お手本は、返信をつくるとき、この店舗の、似た口コミのものを、最大3件、AIに見せて、書き方（長さ・段落・結び・店名の入れ方など）の参考にします。お手本の中の事実・約束は、使いません。お客様の個人名・連絡先が入っていないものを、登録してください。';
+  const EX_MSG = { full: 'お手本は、1店舗20件までです。店舗設定で、不要なものを、外してください。', dup: 'この返信は、すでに、お手本に、登録されています。', empty: '星・口コミ・返信を、入力してください。' };
   const curStore = () => live().find((s) => s.id === state.currentStoreId) || live()[0];
   const trashFixed = normalizeTrash();   // 画面の準備より、先に、整える（使える店舗が、1つもない状態で、開いても、止まらない）
 
@@ -322,6 +341,7 @@
             <div class="row" style="gap:8px">
               <button type="button" class="btn btn-primary" data-action="copy" data-i="${i}">${icon('copy')}<span>この返信をコピー</span></button>
               <button type="button" class="btn btn-secondary" data-action="edit" data-i="${i}" aria-pressed="false">${icon('edit')}編集して使う</button>
+              <button type="button" class="btn btn-outline" data-action="example" data-i="${i}" aria-pressed="${findExample(d.storeId, r.text) ? 'true' : 'false'}"><span>${findExample(d.storeId, r.text) ? 'お手本に登録済み' : 'お手本にする'}</span></button>
             </div>
           </article>`).join('')}</div>
         <p class="muted small">コピーした文章は、Googleビジネスプロフィールの返信欄に貼り付けて投稿してください。コピーした返信は「履歴」に保存されます。</p>`;
@@ -349,7 +369,7 @@
     ui.status = 'loading'; ui.copiedIdx = -1; refreshResults();
     try {
       const store = curStore();
-      const res = await window.generateReplies({ store, review: d.review, rating: d.rating, mood: MOODS[d.mood].id, maxLen: MAX_REPLY_LEN, useKw: d.useKw });
+      const res = await window.generateReplies({ store, examples: examplesOf(store.id), review: d.review, rating: d.rating, mood: MOODS[d.mood].id, maxLen: MAX_REPLY_LEN, useKw: d.useKw });
       ui.results = res; ui.status = 'done'; ui.factCheck = res.factCheck || null;
       ui.resultMeta = { mood: d.mood, kwApplied: d.useKw && !!(store.kwArea[0] || store.kwMeo[0]), rating: d.rating, review: d.review, storeId: store.id };
     } catch (e) {
@@ -420,6 +440,7 @@
         <div class="row" style="gap:8px">
           <button type="button" class="btn btn-primary" data-action="hcopy" data-id="${esc(h.id)}">${icon('copy')}<span>返信をコピー</span></button>
           <button type="button" class="btn btn-secondary" data-action="hredo" data-id="${esc(h.id)}">この内容でつくり直す</button>
+          <button type="button" class="btn btn-outline" data-action="hexample" data-id="${esc(h.id)}" aria-pressed="${findExample(h.storeId, h.reply) ? 'true' : 'false'}">${findExample(h.storeId, h.reply) ? 'お手本に登録済み' : 'お手本にする'}</button>
           <button type="button" class="btn btn-text" data-action="hdel" data-id="${esc(h.id)}" aria-label="この履歴を削除">${icon('trash')}削除</button>
         </div>
       </article>`).join('')
@@ -446,6 +467,24 @@
     const sel = `<div class="store-select-row"><label class="sr-only" for="store-select">店舗を選ぶ</label><select class="select" id="store-select">${L.map((s) => `<option value="${esc(s.id)}" ${s.id === ui.sel ? 'selected' : ''}>${esc(s.name || '（店舗名未入力）')}${s.kwArea && s.kwArea[0] ? '（' + esc(s.kwArea[0]) + '）' : ''}</option>`).join('')}</select><button type="button" class="btn btn-outline" data-action="add-store">${icon('plus')}追加</button></div>`;
     $('#store-tabs').innerHTML = `<div class="store-tab-list">${list}</div>${sel}`;
   }
+  function examplesCardHtml(s) {
+    const list = examplesOf(s.id);
+    const rows = list.map((e) => `<li class="ex-item"><div class="meta"><span class="stars-n"><svg viewBox="0 0 24 24" aria-hidden="true">${IC.star}</svg>星${e.rating}</span><span>${fmtDate(new Date(e.createdAt || 0).toISOString())}</span></div>
+      <details><summary class="ex-sum"><span class="muted small">口コミ：</span>${esc(clip(e.review, 50))}<br><span class="muted small">返信：</span>${esc(clip(e.reply, 70))}</summary><p class="muted small" style="overflow-wrap:anywhere">口コミ：${esc(e.review)}</p><p class="reply-text">${esc(e.reply)}</p></details>
+      <div class="row"><button type="button" class="btn btn-text" data-action="ex-del" data-id="${esc(e.id)}" style="color:var(--danger)">${icon('trash')}お手本から外す</button></div></li>`).join('');
+    return `<section class="card stack" id="example-card" aria-labelledby="ex-h"><h2 id="ex-h">お手本（${list.length}／${EX_MAX}件）</h2>
+      <p class="muted small">${EX_NOTE}</p>
+      ${list.length ? `<ul class="ex-list">${rows}</ul>` : '<p class="muted small">まだ、ありません。返信案の「お手本にする」ボタン、履歴の「お手本にする」ボタン、または、下の「貼り付けて追加」から、登録できます。</p>'}
+      <details class="ex-add"><summary class="btn btn-outline">過去の口コミと返信を、貼り付けて追加</summary>
+        <div class="stack" style="gap:12px;margin-top:12px">
+          <div class="field"><label for="ex-rating">星の数（お客様がつけた評価）</label><select class="select" id="ex-rating"><option value="">選んでください</option><option value="5">星5</option><option value="4">星4</option><option value="3">星3</option><option value="2">星2</option><option value="1">星1</option></select></div>
+          <div class="field"><label for="ex-review">口コミ</label><textarea class="textarea" id="ex-review" rows="4" maxlength="1000" placeholder="お客様の口コミを貼り付け"></textarea></div>
+          <div class="field"><label for="ex-reply">店舗の返信（お手本にしたい返信）</label><textarea class="textarea" id="ex-reply" rows="5" maxlength="1000" placeholder="Googleビジネスプロフィールに、すでに返信した文を貼り付け"></textarea></div>
+          <p id="ex-msg" role="alert" hidden></p>
+          <div class="row"><button type="button" class="btn btn-primary" data-action="ex-add">お手本に追加する</button></div>
+        </div></details></section>`;
+  }
+  function refreshExamples() { const el = $('#example-card'); const st = state.stores.find((x) => x.id === ui.sel); if (el && st) el.outerHTML = examplesCardHtml(st); }
   function trashHtml() {
     const tr = trashed(); const now = Date.now();
     const rows = tr.map((t) => { const left = Math.max(0, Math.ceil((t.trashedAt + TRASH_DAYS * DAY_MS - now) / DAY_MS)); const d = new Date(t.trashedAt); return `<li><div><strong class="small">${esc(t.name || '（店舗名未入力）')}</strong><br><span class="muted small">${d.getMonth() + 1}月${d.getDate()}日に削除／あと${left}日で、完全に消えます</span></div><div class="row" style="gap:8px"><button type="button" class="btn btn-secondary" data-action="restore-store" data-id="${esc(t.id)}">元に戻す</button><button type="button" class="btn btn-text" data-action="purge-store" data-id="${esc(t.id)}" style="color:var(--danger)">完全に削除</button></div></li>`; }).join('');
@@ -475,6 +514,7 @@
       </div>
       <div class="row row-between"><button type="button" class="btn btn-text" data-action="del-store" style="color:var(--danger)" ${live().length < 2 ? 'disabled' : ''}>${icon('trash')}この店舗を削除</button></div>
     </section>
+    ${examplesCardHtml(s)}
     ${trashHtml()}
     <section class="card stack account-card" aria-labelledby="acc-h"><h2 id="acc-h">アカウント</h2>
       <p>ログイン中のID：<strong>${esc(state.user ? state.user.id : '')}</strong></p>
@@ -531,6 +571,18 @@
       case 'soon': toast('この機能は準備中です。'); break;
       case 'toggle-pw': { const p = $('#pw'); const show = p.type === 'password'; p.type = show ? 'text' : 'password'; t.textContent = show ? '隠す' : '表示'; t.setAttribute('aria-pressed', String(show)); break; }
       case 'logout': await doLogout(); break;
+      case 'example': { const card = t.closest('.reply'); const ta = $('textarea', card); const text = (ta ? ta.value : ui.results[+t.dataset.i].text).trim(); const m = ui.resultMeta; const ex = findExample(m.storeId, text);
+        if (ex) { removeExample(ex.id); t.setAttribute('aria-pressed', 'false'); $('span', t).textContent = 'お手本にする'; toast('お手本から、外しました。'); break; }
+        const r = addExample({ storeId: m.storeId, rating: m.rating, review: m.review, reply: text });
+        if (r === 'ok') { t.setAttribute('aria-pressed', 'true'); $('span', t).textContent = 'お手本に登録済み'; toast('お手本に登録しました。次の返信から、書き方の参考として、AIに見せます。個人名・連絡先が入っていないか、確認してください。'); } else toast(EX_MSG[r]);
+        break; }
+      case 'hexample': { const h = state.history.find((x) => x.id === t.dataset.id); if (!h) break; const ex = findExample(h.storeId, h.reply);
+        if (ex) { removeExample(ex.id); toast('お手本から、外しました。'); } else { const r = addExample({ storeId: h.storeId, rating: h.rating, review: h.review, reply: h.reply }); toast(r === 'ok' ? 'お手本に登録しました。次の返信から、書き方の参考として、AIに見せます。個人名・連絡先が入っていないか、確認してください。' : EX_MSG[r]); }
+        historyRows(); break; }
+      case 'ex-add': { const msg = $('#ex-msg'); const r = addExample({ storeId: ui.sel, rating: $('#ex-rating').value, review: $('#ex-review').value, reply: $('#ex-reply').value });
+        if (r === 'ok') { refreshExamples(); toast('お手本に追加しました。'); } else { msg.hidden = false; msg.className = 'error'; msg.innerHTML = icon('alert') + esc(EX_MSG[r]); }
+        break; }
+      case 'ex-del': { const e = removeExample(t.dataset.id); if (e) { refreshExamples(); toast('お手本から、外しました。', { label: '元に戻す', fn: () => { const r = addExample({ storeId: e.storeId, rating: e.rating, review: e.review, reply: e.reply }); if (r === 'ok') refreshExamples(); } }); } break; }
       case 'open-pw': openPwDialog(); break;
       case 'close-pw': closePwDialog(); break;
       case 'toggle-menu': ui.menu = !ui.menu; refreshSwitcher(); if (ui.menu) $('#store-menu button[aria-current="true"]').focus(); else $('.switcher-btn').focus(); break;
@@ -576,7 +628,7 @@
       case 'purge-store': {
         const s = state.stores.find((x) => x.id === t.dataset.id); if (!s || !s.trashedAt) break;
         if (await confirmDialog(`「${s.name || '名前のない店舗'}」を、完全に削除しますか？`, 'この店舗の設定（紹介文・キーワードなど）は、元に戻せなくなります。', '完全に削除する')) {
-          state.stores = state.stores.filter((x) => x.id !== s.id); state.deleted[s.id] = Date.now(); save(); render(false); toast('完全に削除しました。');
+          state.stores = state.stores.filter((x) => x.id !== s.id); state.deleted[s.id] = Date.now(); dropExamplesOf(s.id); save(); render(false); toast('完全に削除しました。');
         } break;
       }
       case 'add-kw': addKw(t.dataset.kind); break;
@@ -617,7 +669,7 @@
   const typing = () => { const a = document.activeElement; return !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName); };
   document.addEventListener('focusout', () => { setTimeout(() => { if (pendingRender && !typing()) { pendingRender = false; render(false); } }, 50); });
   function applyRemote(m) {   // 他の端末の変更を、この端末に、反映
-    state.stores = m.stores.length ? m.stores : state.stores; state.history = m.history; state.deleted = m.deleted; state.histDeleted = m.histDeleted;
+    state.stores = m.stores.length ? m.stores : state.stores; state.history = m.history; state.deleted = m.deleted; state.histDeleted = m.histDeleted; state.examples = m.examples || []; state.exDeleted = m.exDeleted || {};
     normalizeTrash();
     if (!live().some((x) => x.id === ui.sel)) ui.sel = state.currentStoreId;
     saveLocal();

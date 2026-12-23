@@ -2,13 +2,13 @@
 //   AIの呼び出しは、サーバーの中継（api/gemini.php）を通す（APIキーは、ブラウザに、出ない。AIへの指示・形・モデルは、サーバー側で、固定）。
 //   M1のモジュールは、js/m1/ に、そのまま、コピーしたもの（scripts/build_site.mjs で、生成。サーバー（Xserver）が、.mjs を、500にするため、拡張子は .js）。
 //   守ること：重大案件・事実確認の語（DBの規則と同じ）を含む口コミは、AIを呼ばず、保留（返信案を作らない）。AIが重大・事実確認と判断したときも、保留。品質検査に通らないときは、1回、作り直し、それでも通らなければ、人の対応。
-import { analyzeReviewV2 } from './m1/analysis_v2.js?v=d14c2b6e94';
-import { createGeminiClient } from './m1/ai/gemini_client.js?v=d14c2b6e94';
-import { createGeminiProvider } from './m1/ai/providers.js?v=d14c2b6e94';
-import { runReplyPipeline } from './m1/ai/pipeline.js?v=d14c2b6e94';
-import { createUsageRecorder } from './m1/ai/usage.js?v=d14c2b6e94';
-import { SEVERE_RULES } from './m1/rules_data.js?v=d14c2b6e94';
-import { MODELS, SYSTEM_TEXTS } from './m1/models.js?v=d14c2b6e94';
+import { analyzeReviewV2 } from './m1/analysis_v2.js?v=d3644334da';
+import { createGeminiClient } from './m1/ai/gemini_client.js?v=d3644334da';
+import { createGeminiProvider } from './m1/ai/providers.js?v=d3644334da';
+import { runReplyPipeline } from './m1/ai/pipeline.js?v=d3644334da';
+import { createUsageRecorder } from './m1/ai/usage.js?v=d3644334da';
+import { SEVERE_RULES } from './m1/rules_data.js?v=d3644334da';
+import { MODELS, SYSTEM_TEXTS } from './m1/models.js?v=d3644334da';
 
 const API = 'api/gemini.php';
 const taskOf = (system) => Object.keys(SYSTEM_TEXTS).find(t => SYSTEM_TEXTS[t] === system) || null;
@@ -50,7 +50,20 @@ export function ruleHold(body) {
 
 const MSG = { timeout: 'AIの応答が、時間内に返りませんでした。もう一度、お試しください', network: 'AIに、接続できませんでした。通信の状態を、確認して、もう一度、お試しください', bad_response: '応答が、正しく読めませんでした（認証の期限切れの可能性があります。ページを、再読み込みしてください）', invalid_output: 'AIの出力が、指定の形式になりませんでした。もう一度、お試しください', config: 'サーバーの設定が、不足しています。管理者に、連絡してください' };
 
-window.generateReplies = async function ({ store, review, rating, mood, maxLen, useKw }) {
+// お手本の選び方：この店舗の、お手本から、今回の口コミに、近いものを、最大3件。
+//   近さ＝評価の区分（称賛・ふつう・苦情）が、同じ（＋2）／星が、同じ（＋0.5）／口コミの文字の、重なり（最大＋3）／新しさ（わずか）。AIに渡すのは、星・口コミ・返信だけ（長さを、切る）
+const bucket = (r) => (r >= 4 ? 'p' : r === 3 ? 'm' : 'c');
+const bigrams = (t) => { const s = String(t || '').replace(/\s+/g, ''); const set = new Set(); for (let i = 0; i < s.length - 1; i++) set.add(s.slice(i, i + 2)); return set; };
+const jaccard = (a, b) => { if (!a.size || !b.size) return 0; let n = 0; for (const x of a) if (b.has(x)) n++; return n / (a.size + b.size - n); };
+export function pickExamples(examples, review, rating, max = 3) {
+  const rv = bigrams(review);
+  return (Array.isArray(examples) ? examples : []).filter((e) => e && e.review && e.reply)
+    .map((e) => ({ e, sc: (bucket(e.rating) === bucket(rating) ? 2 : 0) + (e.rating === rating ? 0.5 : 0) + 3 * jaccard(rv, bigrams(e.review)) + (Number(e.createdAt) || 0) / 1e15 }))
+    .sort((a, b) => b.sc - a.sc).slice(0, max)
+    .map(({ e }) => ({ rating: e.rating, review: String(e.review).slice(0, 400), reply: String(e.reply).slice(0, 700) }));
+}
+
+window.generateReplies = async function ({ store, examples, review, rating, mood, maxLen, useKw }) {
   CURRENT_STORE = store && (store.id || store.name) ? { id: String(store.id || ''), name: String(store.name || '') } : null;
   const body = String(review || '').trim();
   const hold = ruleHold(body);
@@ -63,6 +76,7 @@ window.generateReplies = async function ({ store, review, rating, mood, maxLen, 
     facts: store.intro ? [{ id: 'intro', kind: '店舗紹介文', content: String(store.intro).slice(0, 1500) }] : [],
     learning_items: [],
     cases: [],
+    examples: pickExamples(examples, body, rating),   // お手本（書き方の参考。事実・約束は、持ち込まない）
     max_reply_len: Math.min(500, Number(maxLen) || 500),   // 返信の最大の文字数（既定・上限とも500）。この長さを超えた案だけを、品質検査で、不合格にする
   };
   ctx.allow_fact_check_reply = true;   // 事実確認が必要とAIが判断したときも、保留にせず、事実に踏み込まない返信案を作る。語句（予約・価格など）だけでは、判断しない（口コミに、普通に出てくる語のため）

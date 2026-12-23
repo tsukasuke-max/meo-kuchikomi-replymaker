@@ -65,4 +65,12 @@ rec('文量の上限：称賛・情報が少ない＝max(120, 口コミの3倍)�
   const stock = 'この度はありがとうございます。キズの修理に、お喜びいただけて、うれしく思います。お車のことは、お気軽にご相談ください。';
   rec('定型の言い回し（お気軽にご相談ください など）が、紹介文と、重なっても、転記と、判定しない', !iss(stock).some(x => /転記/.test(x)), iss(stock).join('／'));
   rec('定型の言い回しを、除いても、紹介文の本当の転記は、検出する', iss('ありがとうございます。国家資格整備士が多数在籍し、国産車はもちろん輸入車にも対応します。').some(x => /転記/.test(x))); }
+{ const review = { star: 5, body: 'ハンバーガーが美味しかったです。スタッフも親切でした。' }; const an = analyzeReviewV2({ body: review.body, star: 5 });
+  const ex = [{ rating: 5, review: '良かった', reply: 'ご来店ありがとうございます！\n千葉駅で飲む夜には、またふらっと寄ってください。\nお待ちしてます！' }];
+  const iss = (body, examples = ex, storeName = '') => checkCandidate({ body, review, analysis: an, profile: { storeName }, facts: [], examples, approach: 'specific' }).safety.issues;
+  rec('お手本の丸写し：14字以上、続けて、同じなら、不可（改行・空白の違いは、無視）', iss('ありがとうございます。千葉駅で飲む夜には、またふらっと\n寄ってください。').some(x => /お手本の転記/.test(x)));
+  rec('お手本と、定型の言い回し（ありがとうございます・お待ちしております など）が、重なっても、不可にしない', !iss('この度は、ありがとうございます！ハンバーガーをお喜びいただけて、励みになります。また、お待ちしてます！').some(x => /お手本の転記/.test(x)));
+  rec('お手本の、短い一致（13字以下）は、不可にしない／お手本が、ないときは、検査しない', !iss('千葉駅で飲む夜には、とても静かです。').some(x => /お手本の転記/.test(x)) && !iss('千葉駅で飲む夜には、またふらっと寄ってください。', []).some(x => /お手本の転記/.test(x)));
+  const ex2 = [{ rating: 5, review: 'x', reply: 'BAR & GRILL BURGER-YARO!!へお越しいただき、ありがとうございます。' }];
+  rec('店名の一致は、お手本の転記と、みなさない', !iss('この度は、BAR & GRILL BURGER-YARO!!へお越しいただき、感謝いたします。', ex2, 'BAR & GRILL BURGER-YARO!!').some(x => /お手本の転記/.test(x))); }
 console.log(`${res.filter(Boolean).length}/${res.length}`); process.exit(res.every(Boolean) ? 0 : 1);

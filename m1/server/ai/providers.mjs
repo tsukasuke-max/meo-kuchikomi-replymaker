@@ -75,7 +75,7 @@ export function createGeminiProvider({ client, clients = {}, structureRetries = 
       return run('plan', { system: SYSTEM_PLAN, input: buildInput('plan', ctx, { analysis: { intent: a.intent, policy: a.policy, summary: a.summary, specifics: a.specifics.map(s => s.text), questions: a.questions, requests: a.requests, issues: a.issues, ...factFlag(a) } }), schema: PLAN_SCHEMA });
     },
     async generateReplies(ctx, a, plan, { feedback = [] } = {}) {
-      const extra = { analysis: { policy: a.policy, intent: a.intent, summary: a.summary, specifics: a.specifics.map(s => s.text), questions: a.questions, requests: a.requests, issues: a.issues, ...factFlag(a) }, plan, ...(feedback.length ? { previous_rejected_reasons: feedback.slice(0, 8) } : {}) };
+      const extra = { analysis: { policy: a.policy, intent: a.intent, summary: a.summary, specifics: a.specifics.map(s => s.text), questions: a.questions, requests: a.requests, issues: a.issues, ...factFlag(a) }, plan, ...(Array.isArray(ctx.examples) && ctx.examples.length ? { examples: ctx.examples.slice(0, 3).map(e => ({ rating: e.rating, review: String(e.review || '').slice(0, 400), reply: String(e.reply || '').slice(0, 700) })) } : {}), ...(feedback.length ? { previous_rejected_reasons: feedback.slice(0, 8) } : {}) };
       return run('generate', { system: SYSTEM_GENERATE, input: buildInput('generate', ctx, extra), schema: REPLIES_SCHEMA, check: validateReplies });
     },
   };

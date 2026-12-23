@@ -73,6 +73,19 @@ try {
   rec('変更のない保存（同じ内容）は、記録しない', rows().length === nb);
   rec('記録は、すべて、1行1操作のJSON。時刻は日本時間。パスワード・本文・接続元は、含まない', rows().every(x => x.t && x.user && x.op) && !/SECRET|password|"ip"/i.test(fs.readFileSync(LOG, 'utf8')));
 
+  // ---- お手本 ----
+  const baseS = ST([S('s1', '店1', { updatedAt: 10 })]); fs.rmSync(LOG, { force: true });
+  await put('opsA', baseS); const nA = rows().length;
+  const EXR = { id: 'x1', storeId: 's1', rating: 5, review: 'SECRET-EX-REVIEW', reply: 'SECRET-EX-REPLY', createdAt: 1 };
+  await put('opsA', { ...baseS, examples: [EXR], exDeleted: {} });
+  r = rows(); rec('お手本の登録：誰が・どの店舗に、を記録。口コミ・返信の本文は、記録しない', r.length === nA + 1 && r.at(-1).op === 'example_add' && r.at(-1).store === '店1' && r.at(-1).user === 'opsA' && !JSON.stringify(r).includes('SECRET'), JSON.stringify(r.at(-1)));
+  await put('opsB', { ...baseS, examples: [], exDeleted: { x1: 9 } });
+  r = rows(); rec('お手本を外す（削除の記録が増えた）：誰が、何件、を記録', r.at(-1).op === 'example_remove' && r.at(-1).n === 1 && r.at(-1).user === 'opsB', JSON.stringify(r.at(-1)));
+  const nC = rows().length; await put('opsB', { ...baseS, examples: [], exDeleted: { x1: 9 } });
+  rec('変わらない保存は、記録しない／削除の記録なしで、お手本が減っても、記録しない', rows().length === nC);
+  await gem('opsA', { task: 'generate', input: JSON.stringify({ examples: [{ reply: 'a' }, { reply: 'b' }] }), store: { id: 's1', name: '店1' } });
+  rec('返信の作成の記録に、使ったお手本の件数が、残る（本文は、残らない）', rows().at(-1).op === 'reply_generate' && rows().at(-1).examples === 2 && !JSON.stringify(rows().at(-1)).includes('"a"'), JSON.stringify(rows().at(-1)));
+
   // ---- 保管期間 ----
   const old = new Date(Date.now() - 400 * 86400000 + 9 * 3600e3).toISOString().slice(0, 19) + '+09:00';
   const recent = new Date(Date.now() - 10 * 86400000 + 9 * 3600e3).toISOString().slice(0, 19) + '+09:00';

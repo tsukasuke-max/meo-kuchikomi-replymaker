@@ -57,6 +57,15 @@ try {
   const b1 = { stores: [{ id: 's1', name: '新', updatedAt: 9, createdAt: 0 }, { id: 's3', name: '3', updatedAt: 2, createdAt: 2 }], history: [{ id: 'h2', date: '2026-12-02' }], deleted: { s2: 6 }, histDeleted: { h1: 7 } };
   const mg = m.merge(a1, b1);
   rec('統合：同じ店舗は、更新が、新しい方。別の店舗は、和集合。削除の記録（tombstone）は、削除を伝える（更新より、新しい削除のみ）', mg.stores.map(s => s.id + ':' + s.name).join() === 's1:新,s3:3' && mg.history.map(h => h.id).join() === 'h2', JSON.stringify(mg));
+  { const E = (id, storeId, c) => ({ id, storeId, createdAt: c, rating: 5, review: 'r', reply: 'p' }); const base = { stores: [], history: [], deleted: {}, histDeleted: {} };
+    const X = m.merge({ ...base, examples: [E('e1', 's1', 1), E('e2', 's2', 2)], exDeleted: {} }, { ...base, examples: [E('e2', 's2', 2), E('e3', 's1', 3)], exDeleted: { e1: 5 } });
+    rec('統合（お手本）：IDの和集合。削除の記録（exDeleted）の分は、外れる。新しい順', X.examples.map(e => e.id).join() === 'e3,e2' && X.exDeleted.e1 === 5, JSON.stringify(X));
+    const many = Array.from({ length: 25 }, (_, i) => E('m' + i, 's1', i + 1)).concat([E('o1', 's2', 1)]);
+    const Y = m.merge({ ...base, examples: many, exDeleted: {} }, { ...base, examples: [], exDeleted: {} });
+    rec('統合（お手本）：1店舗20件まで（新しい20件が残る）。別の店舗の分は、影響を受けない', Y.examples.filter(e => e.storeId === 's1').length === 20 && Y.examples.some(e => e.id === 'm24') && !Y.examples.some(e => e.id === 'm0') && Y.examples.some(e => e.id === 'o1'));
+    const Z = m.merge({ ...base }, { ...base });
+    rec('統合（お手本）：お手本の項目がない、旧い形のデータでも、壊れない（空として、扱う）', Array.isArray(Z.examples) && Z.examples.length === 0 && JSON.stringify(Z.exDeleted) === '{}');
+    rec('同期の対象（pick）に、お手本と削除の記録が、含まれる。並びが、違っても、同じ内容と、判定', m.same({ ...base, examples: [E('a', 's1', 1), E('b', 's1', 2)], exDeleted: {} }, { ...base, examples: [E('b', 's1', 2), E('a', 's1', 1)], exDeleted: {} }) && !m.same({ ...base, examples: [E('a', 's1', 1)], exDeleted: {} }, { ...base, examples: [], exDeleted: {} })); }
   rec('統合：結果は、順序によらず、同じ（merge(a,b) と merge(b,a) が、一致）。繰り返しても、変わらない', m.same(m.merge(a1, b1), m.merge(b1, a1)) && m.same(m.merge(mg, a1), mg));
   const rs = m.merge({ stores: [{ id: 's1', name: 'x', updatedAt: 5 }], history: [], deleted: { s1: 5 }, histDeleted: {} }, { stores: [], history: [], deleted: {}, histDeleted: {} });
   rec('統合：削除の後に、同じ店舗を、編集していれば（更新が、削除より、新しい）、残る', m.merge({ stores: [{ id: 's1', name: 'y', updatedAt: 8 }], history: [], deleted: {}, histDeleted: {} }, { stores: [], history: [], deleted: { s1: 5 }, histDeleted: {} }).stores.length === 1 && rs.stores.length === 0);

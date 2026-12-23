@@ -55,6 +55,23 @@ rec('設定：表示用の設定に、APIキーの値が出ない', !JSON.string
   rec('パイプライン：AI呼び出しは、分析・方針・生成の3回', f.calls.length === 3 && ['analyze', 'plan', 'generate'].join() === r.usage_events.map(e => e.task).join());
   rec('費用：トークン・呼び出し回数・推定料金が、記録される（思考トークンは、出力として課金）', (() => { const e = r.usage_events[0]; return e.input_tokens === 100 && e.output_tokens === 50 && e.thought_tokens === 10 && e.calls === 1 && e.est_cost_usd === (100 * 0.75 + 60 * 3.75) / 1e6 && e.store_id === 's1' && e.model === 'gemini-3.8-flash'; })(), JSON.stringify(r.usage_events[0])); }
 
+// ---- お手本（書き方の参考）：生成にだけ、渡す。最大3件・長さを切る。丸写しは、不可 ----
+{ const EX = (n, rep) => ({ rating: 5, review: '口コミ' + n + 'です。'.repeat(1) + 'あ'.repeat(500), reply: rep || ('返信' + n + 'です。' + 'い'.repeat(900)) });
+  const f = mockFetch([okResp(A_OK()), okResp(PLAN), okResp(REPLIES())]);
+  const r = await runReplyPipeline({ provider: mkProv(f), ctx: { ...CTX(), examples: [EX(1), EX(2), EX(3), EX(4)] }, recorder: mkRec(), scope: { store_id: 's1' } });
+  const bodies = f.calls.map(c => JSON.stringify(c.body));
+  rec('お手本：分析・方針の入力には、入れない。生成の入力にだけ、入れる', r.status === 'ok' && !/\\"examples\\":\[/.test(bodies[0]) && !/\\"examples\\":\[/.test(bodies[1]) && /\\"examples\\":\[/.test(bodies[2]));
+  const gi = JSON.stringify(f.calls[2].body); const exs = (gi.match(/返信\d+です/g) || []);
+  rec('お手本：最大3件（4件渡しても、3件）。長さを切る（口コミ400字・返信700字まで）', exs.length === 3 && !gi.includes('あ'.repeat(401)) && !gi.includes('い'.repeat(701)));
+  const g0 = mockFetch([okResp(A_OK()), okResp(PLAN), okResp(REPLIES())]);
+  await runReplyPipeline({ provider: mkProv(g0), ctx: CTX(), recorder: mkRec(), scope: { store_id: 's1' } });
+  rec('お手本がないとき：生成の入力に、examples は、含まれない（従来どおり）', !/\\"examples\\":\[/.test(JSON.stringify(g0.calls[2].body)));
+  const COPY = '千葉駅で飲む夜には、またふらっと寄ってください。';
+  const h = mockFetch([okResp(A_OK()), okResp(PLAN), okResp(REPLIES({ specific: 'パスタをお楽しみいただけたとのこと、嬉しく存じます。' + COPY }))]);
+  const r2 = await runReplyPipeline({ provider: mkProv(h), ctx: { ...CTX(), examples: [{ rating: 5, review: '良かった', reply: 'ご来店ありがとうございます！\n' + COPY + '\nお待ちしてます！' }] }, recorder: mkRec(), scope: { store_id: 's1' } });
+  const c0 = r2.candidates.find(c => c.style === 'specific');
+  rec('お手本の丸写し（14字以上、続けて、同じ）は、品質検査で不合格。ほかの案は、通る', !c0.gatePass && c0.check.safety.issues.some(x => /お手本の転記/.test(x)) && r2.candidates.filter(c => c.gatePass).length === 2, JSON.stringify(c0.check.safety.issues)); }
+
 // ---- 重大・事実確認の保留 ----
 { const f = mockFetch([okResp(A_OK({ intent: 'complaint', policy: 'complaint', risk: { severe: false, severe_reasons: [], fact_check_needed: true, fact_check_reasons: ['従業員の言動の経緯'] } }))]);
   const r = await runReplyPipeline({ provider: mkProv(f), ctx: CTX('店員に暴言を吐かれました', 1), recorder: mkRec() });

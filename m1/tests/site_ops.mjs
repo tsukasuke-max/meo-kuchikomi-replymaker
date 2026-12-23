@@ -24,5 +24,6 @@ rec('絞り込み：期間（3日）→ 12/10 の記録は、出ない。件数�
 rec('--op の、不正な値は、エラー', (() => { try { select(ev, { group: 'xxx' }); return false; } catch { return true; } })());
 const line = formatLine(ev[0]); const lineIp = formatLine(ev.find(e => e.op === 'login'), { ip: true });
 rec('1行の形：日時（月/日 時:分）・ユーザー・操作・店舗。IPは、指定したときだけ', /^12\/22 13:30  miki_meo\s+返信を作成　店舗：蓮花$/.test(line) && !formatLine(ev.find(e => e.op === 'login')).includes('10.0.0.1') && lineIp.includes('10.0.0.1'), line);
-rec('種類の一覧に、すべての操作が、含まれる（表示されない操作が、ない）', ['reply_generate', 'reply_copy', 'store_add', 'store_change', 'store_trash', 'store_restore', 'store_purge', 'history_delete'].every(o => Object.values(GROUPS).flat().includes(o)));
+rec('お手本：登録・外す・返信の作成での、お手本の件数が、文言に出る', labelOf({ kind: 'ops', op: 'example_add' }) === 'お手本を登録' && labelOf({ kind: 'ops', op: 'example_remove', n: 2 }) === 'お手本を外す（2件）' && labelOf({ kind: 'ops', op: 'reply_generate', examples: 3 }) === '返信を作成（お手本3件を参考）' && labelOf({ kind: 'ops', op: 'reply_generate' }) === '返信を作成');
+rec('種類の一覧に、すべての操作が、含まれる（表示されない操作が、ない）', ['reply_generate', 'reply_copy', 'store_add', 'store_change', 'store_trash', 'store_restore', 'store_purge', 'history_delete', 'example_add', 'example_remove'].every(o => Object.values(GROUPS).flat().includes(o)));
 const ok = results.filter(Boolean).length; console.log(`\n操作ログの整形：合格 ${ok}／不合格 ${results.length - ok}`); process.exit(ok === results.length ? 0 : 1);
