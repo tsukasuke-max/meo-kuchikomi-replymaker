@@ -103,7 +103,9 @@ main:focus, h1:focus, h1:focus-visible { outline: none; box-shadow: none; }
 
 .field { display: flex; flex-direction: column; gap: 6px; border: 0; padding: 0; margin: 0; min-width: 0; }
 .field > label, .field > legend, .label { font-weight: 700; font-size: 15px; padding: 0; }
-.label-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
+.label-actions { gap: 6px; flex-wrap: nowrap; }
+.label-actions .btn { min-height: 44px; padding: 0 12px; gap: 6px; }
+.label-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
 .input, .textarea, .select { width: 100%; min-height: 48px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); font-size: 16px; }
 .textarea { padding: 12px 14px; line-height: 1.7; min-height: 140px; resize: vertical; }
 .input:focus-visible, .textarea:focus-visible, .select:focus-visible { box-shadow: 0 0 0 3px var(--brand-soft), 0 0 0 5px var(--brand); border-radius: var(--radius-sm); }

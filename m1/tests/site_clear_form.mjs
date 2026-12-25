@@ -1,4 +1,4 @@
-// 「入力を消す」ボタン：口コミ・星・返信案を、一度に消す／元に戻す。jsdom。架空のデータのみ
+// 「クリア」ボタン：口コミ・星・返信案を、一度に消す／元に戻す。jsdom。架空のデータのみ
 import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
 const html = fs.readFileSync(new URL('../site/index.html', import.meta.url), 'utf8').replace(/<script[^>]*><\/script>/g, '');
@@ -20,7 +20,7 @@ const c = await boot(); const d = c.d, win = c.w; await gen(c);
 const rv = () => d.querySelector('#review');
 rec('作成後：口コミ・星・返信案が、ある', rv().value !== '' && !!d.querySelector('#stars .star.on') && d.querySelectorAll('.reply').length === 3);
 d.querySelector('[data-action=clear-form]').click(); await wait(100);
-rec('「入力を消す」：口コミが空、星が未選択、返信案が消える', rv().value === '' && !d.querySelector('#stars .star.on') && d.querySelectorAll('.reply').length === 0 && /星を選んでください/.test(d.querySelector('#rating-hint').textContent));
+rec('「クリア」：口コミが空、星が未選択、返信案が消える', rv().value === '' && !d.querySelector('#stars .star.on') && d.querySelectorAll('.reply').length === 0 && /星を選んでください/.test(d.querySelector('#rating-hint').textContent));
 rec('エラー表示は出ない。「元に戻す」が出る', d.querySelector('#review-err').hidden && d.querySelector('#rating-err').hidden && !!d.querySelector('#toast-act'));
 d.querySelector('#toast-act').click(); await wait(100);
 rec('「元に戻す」：口コミ・星・返信案が、戻る', rv().value === '美味しかったです。' && !!d.querySelector('#stars .star.on') && d.querySelectorAll('.reply').length === 3);

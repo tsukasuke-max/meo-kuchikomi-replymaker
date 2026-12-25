@@ -18,6 +18,7 @@
     plus: '<path d="M12 5v14M5 12h14"/>',
     trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
     edit: '<path d="M4 20h4l11-11-4-4L4 16z"/>',
+    clear: '<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>',
     paste: '<rect x="6" y="5" width="12" height="16" rx="2"/><path d="M9 5V3h6v2M9 12h6M9 16h4"/>',
     star: '<polygon points="12,2.5 14.9,8.6 21.5,9.4 16.6,14 17.9,20.6 12,17.3 6.1,20.6 7.4,14 2.5,9.4 9.1,8.6" stroke-linejoin="round"/>',
     alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/>',
@@ -330,7 +331,7 @@
           <p class="error" id="rating-err" role="alert" hidden></p>
         </fieldset>
         <div class="field">
-          <div class="label-row"><label for="review">クチコミ本文</label><span class="row" style="gap:4px"><button type="button" class="btn btn-text" data-action="clear-form">入力を消す</button><button type="button" class="btn btn-text" data-action="paste">${icon('paste')}貼り付け</button></span></div>
+          <div class="label-row"><label for="review">クチコミ本文</label><span class="row label-actions"><button type="button" class="btn btn-outline" data-action="clear-form">${icon('clear')}クリア</button><button type="button" class="btn btn-outline" data-action="paste">${icon('paste')}貼り付け</button></span></div>
           <textarea class="textarea" id="review" rows="6" placeholder="ここにお客様のクチコミを貼り付けてください" aria-describedby="review-help review-err">${esc(d.review)}</textarea>
           <p class="help" id="review-help">Googleビジネスプロフィールのクチコミをそのまま貼り付けられます。口コミの内容と店舗設定は、返信案の作成のため、AI（Google Gemini）に送信されます。個人名・連絡先などは、入れないでください。</p>
           <p class="error" id="review-err" hidden></p>

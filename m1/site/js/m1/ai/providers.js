@@ -4,11 +4,11 @@
 //   generateReplies(ctx, a, plan, { feedback }) → { value: { candidates:[{style,body}] x3 }, meta }   ③ 返信文の生成
 //   （④ 品質検査は、AIを使わない規則：quality_check.mjs。AIが、自分の出力を、自分で検査しない）
 //   meta：{ task, provider, model, ok, calls, retries, errors, usage:{input_tokens,output_tokens,thought_tokens}, error_kind }
-import { analyzeReviewV2 } from '../analysis_v2.js?v=51db8447cf';
-import { generateV2 } from '../generator_v2.js?v=51db8447cf';
-import { createGeminiClient, AiError } from './gemini_client.js?v=51db8447cf';
-import { ANALYSIS_SCHEMA, PLAN_SCHEMA, REPLIES_SCHEMA, validate, validateReplies } from './schemas.js?v=51db8447cf';
-import { SYSTEM_ANALYZE, SYSTEM_PLAN, SYSTEM_GENERATE, buildInput } from './prompts.js?v=51db8447cf';
+import { analyzeReviewV2 } from '../analysis_v2.js?v=a5162b9124';
+import { generateV2 } from '../generator_v2.js?v=a5162b9124';
+import { createGeminiClient, AiError } from './gemini_client.js?v=a5162b9124';
+import { ANALYSIS_SCHEMA, PLAN_SCHEMA, REPLIES_SCHEMA, validate, validateReplies } from './schemas.js?v=a5162b9124';
+import { SYSTEM_ANALYZE, SYSTEM_PLAN, SYSTEM_GENERATE, buildInput } from './prompts.js?v=a5162b9124';
 
 const NO_RISK = { severe: false, severe_reasons: [], fact_check_needed: false, fact_check_reasons: [] };
 
