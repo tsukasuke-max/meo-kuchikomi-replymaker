@@ -330,7 +330,7 @@
           <p class="error" id="rating-err" role="alert" hidden></p>
         </fieldset>
         <div class="field">
-          <div class="label-row"><label for="review">クチコミ本文</label><button type="button" class="btn btn-text" data-action="paste">${icon('paste')}貼り付け</button></div>
+          <div class="label-row"><label for="review">クチコミ本文</label><span class="row" style="gap:4px"><button type="button" class="btn btn-text" data-action="clear-form">入力を消す</button><button type="button" class="btn btn-text" data-action="paste">${icon('paste')}貼り付け</button></span></div>
           <textarea class="textarea" id="review" rows="6" placeholder="ここにお客様のクチコミを貼り付けてください" aria-describedby="review-help review-err">${esc(d.review)}</textarea>
           <p class="help" id="review-help">Googleビジネスプロフィールのクチコミをそのまま貼り付けられます。口コミの内容と店舗設定は、返信案の作成のため、AI（Google Gemini）に送信されます。個人名・連絡先などは、入れないでください。</p>
           <p class="error" id="review-err" hidden></p>
@@ -629,6 +629,14 @@
         try { const txt = await navigator.clipboard.readText(); if (txt) { $('#review').value = txt; d.review = txt; $('#review').focus(); } else toast('クリップボードが空です。'); }
         catch (err) { toast('貼り付けできませんでした。入力欄を長押し（または Ctrl+V）で貼り付けてください。'); }
         break;
+      case 'clear-form': {
+        const prev = { draft: Object.assign({}, d), results: ui.results, status: ui.status, hold: ui.hold, factCheck: ui.factCheck, meta: ui.resultMeta, regen: ui.regen };
+        resetDraft(false); ui.results = null; ui.status = 'idle'; ui.hold = null; ui.factCheck = null; ui.regen = 0;
+        const ta = $('#review'); ta.value = ''; ta.setAttribute('aria-invalid', 'false');
+        const re = $('#review-err'); if (re) re.hidden = true; const ra = $('#rating-err'); if (ra) ra.hidden = true;
+        syncForm(); refreshResults(); window.scrollTo({ top: 0, behavior: 'smooth' }); ta.focus({ preventScroll: true });
+        toast('入力を消しました。', { label: '元に戻す', fn: () => { ui.draft = prev.draft; ui.results = prev.results; ui.status = prev.status; ui.hold = prev.hold; ui.factCheck = prev.factCheck; ui.resultMeta = prev.meta; ui.regen = prev.regen; const t2 = $('#review'); if (t2) t2.value = ui.draft.review; syncForm(); refreshResults(); } });
+        break; }
       case 'rate': { d.rating = +t.dataset.n; syncForm(); const re = $('#rating-err'); if (re) re.hidden = true; break; }
       case 'mood': d.mood = +t.dataset.i; syncForm(); break;
       case 'regen': ui.regen = (ui.regen || 0) + 1; runGenerate(); break;   // つくり直した回数（コピーしたときに、履歴に残す）
